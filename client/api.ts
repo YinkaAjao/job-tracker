@@ -1,0 +1,35 @@
+import type { Application, ApplicationInput, User } from '../shared/types.ts';
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) { super(message); this.status = status; }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("Can't reach the server. Check your connection and try again.", 0);
+  }
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(data.error ?? 'Something went wrong. Try again.', res.status);
+  return data as T;
+}
+
+export const api = {
+  me: () => call<{ user: User | null }>('GET', '/me').then((r) => r.user),
+  signup: (email: string, password: string) => call<{ user: User }>('POST', '/signup', { email, password }).then((r) => r.user),
+  login: (email: string, password: string) => call<{ user: User }>('POST', '/login', { email, password }).then((r) => r.user),
+  demo: () => call<{ user: User }>('POST', '/demo').then((r) => r.user),
+  logout: () => call<void>('POST', '/logout'),
+  list: () => call<{ applications: Application[] }>('GET', '/applications').then((r) => r.applications),
+  create: (input: ApplicationInput) => call<{ application: Application }>('POST', '/applications', input).then((r) => r.application),
+  update: (id: string, patch: Partial<ApplicationInput>) => call<{ application: Application }>('PATCH', `/applications/${id}`, patch).then((r) => r.application),
+  remove: (id: string) => call<void>('DELETE', `/applications/${id}`),
+};

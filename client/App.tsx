@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { dueFollowUps } from '../shared/stats.ts';
+import type { Application, ApplicationInput, Stage, User } from '../shared/types.ts';
+import { api, ApiError } from './api.ts';
+import { Auth } from './Auth.tsx';
+import { Board } from './Board.tsx';
+import { dueLabel, today } from './dates.ts';
+import { Editor } from './Editor.tsx';
+import { Stats } from './Stats.tsx';
+
+export function App() {
+  const [user, setUser] = useState<User | null>();
+  const [error, setError] = useState('');
+
+  useEffect(() => { api.me().then(setUser, (e: Error) => { setError(e.message); setUser(null); }); }, []);
+
+  if (user === undefined) return <p className="loading">Loading…</p>;
+  if (!user) return <Auth initialError={error} onUser={(u) => { setError(''); setUser(u); }} />;
+  return <Tracker key={user.id} user={user} onSignedOut={(message = '') => { setError(message); setUser(null); }} />;
+}
+
+function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: string) => void }) {
+  const [apps, setApps] = useState<Application[]>();
+  const [editing, setEditing] = useState<Application | 'new' | null>(null);
+  const [search, setSearch] = useState('');
+  const [view, setView] = useState<'board' | 'stats'>('board');
+  const [error, setError] = useState('');
+
+  const fail = useCallback((e: unknown) => {
+    if (e instanceof ApiError && e.status === 401) onSignedOut('Your session ended. Sign in again.');
+    else setError((e as Error).message);
+  }, [onSignedOut]);
+
+  const load = useCallback(() => { setError(''); api.list().then(setApps, fail); }, [fail]);
+  // Load once per signed-in user; Tracker is remounted when the user changes.
+  useEffect(load, []);
+
+  const replace = (next: Application) => setApps((all) => all?.map((a) => (a.id === next.id ? next : a)));
+
+  async function update(app: Application, patch: Partial<ApplicationInput>) {
+    setError('');
+    replace({ ...app, ...patch });
+    try { replace(await api.update(app.id, patch)); } catch (e) { replace(app); fail(e); }
+  }
+
+  function move(app: Application, stage: Stage) {
+    if (stage === app.stage) return;
+    const sent = stage === 'applied' || stage === 'interview' || stage === 'offer';
+    void update(app, { stage, ...(sent && !app.appliedOn ? { appliedOn: today() } : {}) });
+  }
+
+  async function save(input: ApplicationInput) {
+    if (editing === 'new') {
+      const created = await api.create(input);
+      setApps((all) => [created, ...(all ?? [])]);
+    } else if (editing) {
+      replace(await api.update(editing.id, input));
+    }
+    setEditing(null);
+  }
+
+  async function remove(app: Application) {
+    await api.remove(app.id);
+    setApps((all) => all?.filter((a) => a.id !== app.id));
+    setEditing(null);
+  }
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (apps ?? []).filter((a) => !q || [a.company, a.role, a.location, a.notes].some((t) => t.toLowerCase().includes(q)));
+  }, [apps, search]);
+  const due = useMemo(() => dueFollowUps(apps ?? [], today()), [apps]);
+
+  return (
+    <>
+      <header className="top">
+        <h1>Job tracker</h1>
+        <nav aria-label="Views">
+          <button aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button>
+          <button aria-pressed={view === 'stats'} onClick={() => setView('stats')}>Progress</button>
+        </nav>
+        <span className="who">{user.isDemo ? 'Demo account' : user.email}</span>
+        <button className="quiet" onClick={() => api.logout().then(() => onSignedOut(), fail)}>Sign out</button>
+      </header>
+      {user.isDemo && <p className="notice">Demo with made-up companies. Change anything you like: it’s deleted after a day.</p>}
+      {error && <p className="error bar" role="alert">{error} {!apps && <button className="link" onClick={load}>Try again</button>}</p>}
+      <main>
+        {!apps ? !error && <p className="loading">Loading your applications…</p> : view === 'stats' ? <Stats apps={apps} /> : (
+          <>
+            {due.length > 0 && (
+              <section className="due" aria-labelledby="due-title">
+                <h2 id="due-title">Follow up now</h2>
+                <ul>{due.map((a) => (
+                  <li key={a.id}>
+                    <button className="due-item" onClick={() => setEditing(a)}><b>{a.followUpNote || 'Follow up'}</b><span>{a.company}, {dueLabel(a.followUpOn!, today())}</span></button>
+                    <button className="done" onClick={() => void update(a, { followUpOn: null, followUpNote: '' })} aria-label={`Done: ${a.followUpNote || 'follow up'} for ${a.company}`}>Done</button>
+                  </li>))}
+                </ul>
+              </section>
+            )}
+            <div className="tools">
+              <input id="search" type="search" aria-label="Search applications" placeholder="Search company, role or notes" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <button className="primary" onClick={() => setEditing('new')}>Add application</button>
+            </div>
+            {apps.length === 0
+              ? <div className="empty"><h2>Add your first application</h2><p>Save a job you’ve spotted, then move it along the board as you hear back.</p></div>
+              : shown.length === 0 ? <div className="empty"><p>Nothing matches “{search}”.</p><button className="link" onClick={() => setSearch('')}>Clear search</button></div>
+              : <Board apps={shown} onOpen={setEditing} onMove={move} />}
+          </>
+        )}
+      </main>
+      {editing && <Editor app={editing === 'new' ? null : editing} onSave={save} onDelete={remove} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
