@@ -6,7 +6,11 @@ import { Auth } from './Auth.tsx';
 import { Board } from './Board.tsx';
 import { dueLabel, today } from './dates.ts';
 import { Editor } from './Editor.tsx';
+import { Jobs } from './Jobs.tsx';
 import { Stats } from './Stats.tsx';
+
+const VIEWS = { jobs: 'Find jobs', board: 'My board', skills: 'Skills gap', stats: 'Progress' };
+type View = keyof typeof VIEWS;
 
 export function App() {
   const [user, setUser] = useState<User | null>();
@@ -23,7 +27,7 @@ function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: st
   const [apps, setApps] = useState<Application[]>();
   const [editing, setEditing] = useState<Application | 'new' | null>(null);
   const [search, setSearch] = useState('');
-  const [view, setView] = useState<'board' | 'stats'>('board');
+  const [view, setView] = useState<View>('jobs');
   const [error, setError] = useState('');
 
   const fail = useCallback((e: unknown) => {
@@ -76,16 +80,15 @@ function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: st
       <header className="top">
         <h1>Job tracker</h1>
         <nav aria-label="Views">
-          <button aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button>
-          <button aria-pressed={view === 'stats'} onClick={() => setView('stats')}>Progress</button>
+          {(Object.keys(VIEWS) as View[]).map((v) => <button key={v} aria-pressed={view === v} onClick={() => { setError(''); setView(v); }}>{VIEWS[v]}</button>)}
         </nav>
         <span className="who">{user.isDemo ? 'Demo account' : user.email}</span>
         <button className="quiet" onClick={() => api.logout().then(() => onSignedOut(), fail)}>Sign out</button>
       </header>
-      {user.isDemo && <p className="notice">Demo with made-up companies. Change anything you like: it’s deleted after a day.</p>}
+      {user.isDemo && <p className="notice">The jobs are real and current. The applications on the board are made up. Change anything: this demo is deleted after a day.</p>}
       {error && <p className="error bar" role="alert">{error} {!apps && <button className="link" onClick={load}>Try again</button>}</p>}
       <main>
-        {!apps ? !error && <p className="loading">Loading your applications…</p> : view === 'stats' ? <Stats apps={apps} /> : (
+        {view === 'jobs' || view === 'skills' ? <Jobs view={view} onSaved={load} onError={fail} /> : !apps ? !error && <p className="loading">Loading your applications…</p> : view === 'stats' ? <Stats apps={apps} /> : (
           <>
             {due.length > 0 && (
               <section className="due" aria-labelledby="due-title">
@@ -103,7 +106,7 @@ function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: st
               <button className="primary" onClick={() => setEditing('new')}>Add application</button>
             </div>
             {apps.length === 0
-              ? <div className="empty"><h2>Add your first application</h2><p>Save a job you’ve spotted, then move it along the board as you hear back.</p></div>
+              ? <div className="empty"><h2>Add your first application</h2><p>Save one from Find jobs or add your own, then move it along as you hear back.</p></div>
               : shown.length === 0 ? <div className="empty"><p>Nothing matches “{search}”.</p><button className="link" onClick={() => setSearch('')}>Clear search</button></div>
               : <Board apps={shown} onOpen={setEditing} onMove={move} />}
           </>

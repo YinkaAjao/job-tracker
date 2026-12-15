@@ -1,14 +1,16 @@
 import express from 'express';
 import { createApp, handleErrors } from './app.ts';
 import { openDb } from './db.ts';
+import { createRefresher } from './feeds.ts';
 
 const production = process.argv.includes('--production');
 const port = Number(process.env.PORT ?? 3000);
 const url = process.env.DATABASE_URL;
 if (production && !url) console.warn('DATABASE_URL is not set: using the embedded database in .data/');
 
-const db = await openDb(url ? { url } : { dir: '.data/pg' });
-const app = createApp(db, { secure: production });
+const db = await openDb(url ? { url } : { dir: process.env.DATA_DIR ?? '.data/pg' });
+const refreshJobs = createRefresher(db);
+const app = createApp(db, { secure: production, refreshJobs: () => void refreshJobs() });
 
 if (production) {
   app.use(express.static('dist'));
@@ -18,6 +20,9 @@ if (production) {
   app.use(vite.middlewares);
 }
 app.use(handleErrors);
+
+void refreshJobs();
+setInterval(() => void refreshJobs(), 60 * 60_000).unref();
 
 const server = app.listen(port, () => console.log(`Job tracker: http://localhost:${port}`));
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

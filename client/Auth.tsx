@@ -20,13 +20,14 @@ export function Auth({ initialError, onUser }: { initialError: string; onUser: (
   return (
     <div className="auth">
       <section className="pitch">
-        <h1>Know where every application stands</h1>
-        <p>Track each job from saved to offer, and never miss a follow-up.</p>
-        <button className="sun" disabled={busy} onClick={() => void run(api.demo)}>Try it with sample data</button>
-        <div className="mini" aria-hidden="true">
-          {[['Saved', 2], ['Applied', 3], ['Interview', 2], ['Offer', 1]].map(([name, n]) => (
-            <div key={name}><b>{name}</b>{Array.from({ length: Number(n) }, (_, i) => <i key={i} />)}</div>))}
-        </div>
+        <h1>Find the jobs your skills already fit</h1>
+        <p>Upload your CV and get real, current software jobs ranked by how well you fit, with the skills you’re missing.</p>
+        <button className="sun" disabled={busy} onClick={() => void run(api.demo)}>Try it with a sample CV</button>
+        <ul className="points">
+          <li>Only jobs that accept people where you live</li>
+          <li>Your CV is read on your device and never uploaded</li>
+          <li>Save a job and track it from applied to offer</li>
+        </ul>
       </section>
       <section className="signin">
         <form onSubmit={submit}>

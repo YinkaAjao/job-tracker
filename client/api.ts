@@ -1,3 +1,4 @@
+import type { Matches, Profile } from '../shared/match.ts';
 import type { Application, ApplicationInput, User } from '../shared/types.ts';
 
 export class ApiError extends Error {
@@ -31,5 +32,10 @@ export const api = {
   list: () => call<{ applications: Application[] }>('GET', '/applications').then((r) => r.applications),
   create: (input: ApplicationInput) => call<{ application: Application }>('POST', '/applications', input).then((r) => r.application),
   update: (id: string, patch: Partial<ApplicationInput>) => call<{ application: Application }>('PATCH', `/applications/${id}`, patch).then((r) => r.application),
+  matches: (elsewhere: boolean) => call<Matches>('GET', `/matches${elsewhere ? '?elsewhere=1' : ''}`),
+  saveProfile: (profile: Profile) => call<{ profile: Profile }>('PUT', '/profile', profile).then((r) => r.profile),
+  saveJob: (id: string) => call<void>('POST', `/jobs/${id}/save`),
+  hideJob: (id: string) => call<void>('POST', `/jobs/${id}/hide`),
+  unhideJob: (id: string) => call<void>('DELETE', `/jobs/${id}/hide`),
   remove: (id: string) => call<void>('DELETE', `/applications/${id}`),
 };

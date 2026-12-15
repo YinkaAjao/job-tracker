@@ -15,9 +15,13 @@ const SAMPLES: { company: string; role: string; kind: string; location: string; 
   { company: 'Marula Software', role: 'Platform Engineer', kind: 'job', location: 'Cape Town', stages: ['saved'] },
 ];
 
+// A typical final-year student, so visitors see real jobs ranked straight away.
+const DEMO_SKILLS = ['JavaScript', 'TypeScript', 'Python', 'React', 'Node.js', 'PostgreSQL', 'HTML', 'CSS', 'Git', 'REST APIs'];
+
 export async function createDemoUser(db: Db): Promise<string> {
   await db.query(`delete from users where is_demo and created_at < now() - interval '1 day'`);
   const [user] = await db.query<{ id: string }>('insert into users (is_demo) values (true) returning id');
+  await db.query('insert into profiles (user_id, skills, country, level) values ($1, $2, $3, $4)', [user!.id, DEMO_SKILLS, 'RW', 'entry']);
   for (const s of SAMPLES) {
     const [app] = await db.query<{ id: string }>(
       `insert into applications (user_id, company, role, kind, location, stage, applied_on, follow_up_on, follow_up_note)

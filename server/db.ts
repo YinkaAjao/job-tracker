@@ -41,6 +41,45 @@ create table if not exists stage_events (
   at timestamptz not null default now()
 );
 create index if not exists stage_events_application on stage_events(application_id);
+create table if not exists profiles (
+  user_id uuid primary key references users(id) on delete cascade,
+  skills text[] not null,
+  country text not null,
+  level text not null check (level in ('entry','mid','senior'))
+);
+create table if not exists jobs (
+  id uuid primary key default gen_random_uuid(),
+  source text not null,
+  source_id text not null,
+  url text not null,
+  title text not null,
+  company text not null,
+  level text,
+  kind text not null,
+  places text[],
+  location text not null,
+  remote boolean not null,
+  skills text[] not null,
+  choices jsonb not null default '[]',
+  summary text not null,
+  posted_at timestamptz not null,
+  expires_at timestamptz,
+  seen_at timestamptz not null default now(),
+  unique (source, source_id)
+);
+create table if not exists hidden_jobs (
+  user_id uuid not null references users(id) on delete cascade,
+  job_id uuid not null references jobs(id) on delete cascade,
+  primary key (user_id, job_id)
+);
+create table if not exists feed_runs (
+  feed text primary key,
+  ok_at timestamptz,
+  tried_at timestamptz not null default now(),
+  error text
+);
+alter table applications add column if not exists job_id uuid references jobs(id) on delete set null;
+create unique index if not exists applications_user_job on applications(user_id, job_id);
 `;
 
 /** Real Postgres when a URL is given; otherwise embedded Postgres, on disk or in memory. */
