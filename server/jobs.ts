@@ -89,7 +89,7 @@ export function jobRoutes(db: Db, refresh: () => void) {
        and not exists (select 1 from applications a where a.job_id = j.id and a.user_id = $1)`, [owner(res), fields, elsewhere === '1', profile.country, field && field !== 'all' ? field : null]);
     const unique = [...all.filter((j) => j.source === PASTED), ...dedupe(all.filter((j) => j.source !== PASTED), profile.country)];
     const possible = unique.filter((job) => reach(job, profile.country) !== 'closed');
-    const ranked = rankJobs(elsewhere ? unique : possible, profile).filter((job) => !q || [job.title, job.company, ...job.have, ...job.missing].some((t) => t.toLowerCase().includes(q)));
+    const ranked = rankJobs(elsewhere ? unique : possible, profile).filter((job) => !q || [job.title, job.company, job.location, ...job.have, ...job.missing].some((t) => t.toLowerCase().includes(q)));
     const reachable = withinReach(possible, profile.level);
     const top = ranked.slice(0, SHOWN);
     const extras = new Map((await db.query<Extra>(`select j.id, ${EXTRA} from jobs j where j.id = any($1)`, [top.map((j) => j.id)])).map((e) => [e.id, e]));
@@ -115,7 +115,7 @@ export function jobRoutes(db: Db, refresh: () => void) {
     const description = readableText(b.text), { skills, choices } = readRequirements(`${b.title}\n${b.text}`), type = readType(b.title, b.text.slice(0, 1500));
     const [row] = await db.query<{ id: string }>(
       `insert into jobs (user_id, source, source_id, url, title, company, field, type, summary, description, level, kind, places, location, remote, skills, choices, posted_at, expires_at)
-       values ($1, $2, gen_random_uuid()::text, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb, now(), $17::date + interval '1 day') returning id`,
+       values ($1, $2, gen_random_uuid()::text, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb, now(), ($17::date + 1)::timestamp at time zone 'utc') returning id`,
       [userId, PASTED, b.link, b.title, b.company, readField(b.title, [], b.text), type, summarise('', description), description, readLevel(b.title, '', b.text), type === 'Internship' ? 'internship' : type === 'Contract' ? 'contract' : 'job',
         readPlaces(b.location), b.location, isRemote(b.title, b.location), skills, JSON.stringify(choices), b.closesOn || null]);
     res.status(201).json({ job: await details(row!.id, userId) });

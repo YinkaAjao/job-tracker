@@ -77,6 +77,7 @@ describe('matches', () => {
     expect(await titles('field=all')).toHaveLength(4);
     expect(await titles('q=junior')).toEqual(['Junior Web Developer']);
     expect(await titles('field=all&q=hubspot')).toEqual(['Sales Manager']);
+    expect(await titles('field=all&q=kigali')).toEqual(['Warehouse Officer']);
     await agent.get('/api/matches?field=nonsense').expect(400);
   });
 
@@ -162,6 +163,13 @@ describe('pasted adverts', () => {
     await refresh();
     await agent.post(`/api/jobs/${job.id}/save`).send({ stage: 'applied', appliedOn: '2026-12-16' }).expect(204);
     expect((await agent.get('/api/applications')).body.applications[0]).toMatchObject({ role: 'Junior Accountant', stage: 'applied', link: '' });
+  });
+  it('keeps the closing date whatever time zone the database is in', async () => {
+    const agent = await signedIn();
+    for (const zone of ['Africa/Kigali', 'America/New_York', 'UTC']) {
+      await db.query(`set time zone '${zone}'`);
+      expect((await agent.post('/api/jobs').send(advert).expect(201)).body.job.closesAt).toBe('2099-01-31');
+    }
   });
   it('is private to the person who pasted it', async () => {
     const [me, other] = [await signedIn(), await signedIn()];

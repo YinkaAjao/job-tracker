@@ -82,7 +82,7 @@ export function Jobs({ view, onSaved, onError }: Props) {
       </section>
       {collecting}
       <div className="filters">
-        <input type="search" aria-label="Search jobs" placeholder="Search job title, company or skill" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <input type="search" aria-label="Search jobs" placeholder="Search job title, company, place or skill" value={typed} onChange={(e) => setTyped(e.target.value)} />
         {work}
         <label className="check" htmlFor="elsewhere"><input id="elsewhere" type="checkbox" checked={elsewhere} onChange={(e) => setElsewhere(e.target.checked)} />Include jobs that don’t accept people in {home}</label>
       </div>
