@@ -5,8 +5,10 @@ import { z } from 'zod';
 import { KINDS, STAGES, type Application, type User } from '../shared/types.ts';
 import { checkPassword, currentUser, endSession, hashPassword, requireUser, startSession } from './auth.ts';
 import type { Db } from './db.ts';
+import type { Get } from './feeds.ts';
 import { googleRoutes, type GoogleConfig } from './google.ts';
 import { jobRoutes } from './jobs.ts';
+import { fetchAny } from './refresh.ts';
 
 const credentials = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')),
@@ -42,7 +44,7 @@ const SELECT = `select a.id, a.company, a.role, a.kind, a.location, a.link, a.no
   (select e.stage from stage_events e where e.application_id = a.id and e.stage not in ('rejected', 'no_reply') order by e.id desc limit 1) as "lastActiveStage"
   from applications a`;
 
-export function createApp(db: Db, { secure = false, authLimit = 20, refreshJobs = () => {}, google, fetcher }: { google?: GoogleConfig; fetcher?: typeof fetch; secure?: boolean; authLimit?: number; refreshJobs?: () => void } = {}) {
+export function createApp(db: Db, { secure = false, authLimit = 20, refreshJobs = () => {}, google, fetcher, get = fetchAny }: { google?: GoogleConfig; fetcher?: typeof fetch; secure?: boolean; authLimit?: number; refreshJobs?: () => void; get?: Get } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (secure) app.set('trust proxy', 1);
@@ -128,7 +130,7 @@ export function createApp(db: Db, { secure = false, authLimit = 20, refreshJobs 
   });
 
   app.use('/api/applications', api);
-  app.use('/api', requireUser(db), jobRoutes(db, refreshJobs));
+  app.use('/api', requireUser(db), jobRoutes(db, refreshJobs, get));
   app.use('/api', (_req, res) => { res.status(404).json({ error: 'Not found.' }); });
   return app;
 }

@@ -77,6 +77,21 @@ create table if not exists feed_runs (
   tried_at timestamptz not null default now(),
   error text
 );
+-- Companies whose own job pages we read: ours, ones the app found, and ones people added.
+create table if not exists employers (
+  system text not null,
+  board text not null,
+  name text not null,
+  listed boolean not null default false,
+  read_at timestamptz,
+  kept integer not null default 0,
+  countries text[] not null default '{}',
+  primary key (system, board)
+);
+create table if not exists company_checks (
+  company text primary key,
+  checked_at timestamptz not null default now()
+);
 do $$ begin
   -- Jobs stored before adverts were kept have no description, so read every board again.
   if not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'jobs' and column_name = 'description') then delete from feed_runs; end if;

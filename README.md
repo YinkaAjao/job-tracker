@@ -12,7 +12,8 @@
 
 ## Features
 
-- **Ranked jobs** from four job boards and the careers pages of 39 employers hiring in Africa or worldwide, refreshed every six hours and sorted into 16 kinds of work, from finance and marketing to healthcare and software
+- **Ranked jobs** from four job boards and employers' own job pages, refreshed every six hours and sorted into 16 kinds of work, from finance and marketing to healthcare and software
+- **Finds employers by itself:** it looks for the own job page of every company it sees on the job boards, so people can apply directly. Anyone can add a company by name, and everyone gets its jobs
 - **Clear steps to apply:** what to expect on each job site, a link to look for the job on the company's own site, and one click to track it afterwards
 - **Only jobs you can apply for:** remote jobs that don't accept people in your country are left out unless you ask
 - **Warnings before you apply:** adverts that ask for money, want 3+ years of experience or have been listed for a long time
@@ -61,6 +62,8 @@ Google sign-in is optional, and its button stays hidden until it's set up. Creat
 - **Saved jobs stay on the board,** and their adverts are kept, so you can still read them before an interview.
 - **Adverts are stored as plain text.** Only headings and lists are kept, so a job board can't put its own code on the page.
 - **Stage history is kept.** A closed application still counts towards the interview rate if it got that far.
+- **A company's page has to prove itself.** Names clash, so a page found automatically only counts if it lists one of the same vacancies. In the first test, 471 of 918 companies were matched this way. Pages with nothing for our users' countries are checked weekly instead of every six hours.
+- **"Remote" often isn't.** When an advert's location is only "Remote", the app looks for limits in its title and text, such as "Remote in US" or a security clearance, and at where the company's other jobs are.
 - **AI-training tasks are kept apart.** About a third of the adverts open to Rwanda were paid tasks such as checking a model's accounting answers, posted as "Accountant". They now have their own kind of work, so they don't crowd out real vacancies.
 - **Learning times are estimates.** They are our own rough bands for the basics at about five hours a week, in [`shared/effort.ts`](shared/effort.ts), and the page says so.
 - **Google sign-in closes a loophole.** Email sign-ups aren't verified, so someone could register with your address first. When you sign in with Google, the old password and sessions stop working.

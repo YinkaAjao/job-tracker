@@ -5,7 +5,7 @@ import { readField } from '../shared/fields.ts';
 import { learn, LEARNING } from '../shared/learning.ts';
 import { dedupe, rankJobs, score, skillGaps, type Job, type Profile, variety } from '../shared/match.ts';
 import { readPasted } from '../shared/pasted.ts';
-import { access, readPlaces } from '../shared/places.ts';
+import { access, placesFromAdvert, readPlaces } from '../shared/places.ts';
 import { findSkills, readRequirements, SKILL_NAMES, suggestFields, withImplied } from '../shared/skills.ts';
 
 const job = (over: Partial<Job> = {}): Job => ({
@@ -134,6 +134,16 @@ describe('who can apply', () => {
     expect(readPlaces('Homeoffice')).toBeNull();
     expect(readPlaces('Kigali')).toEqual(['RW']);
     expect(readPlaces('Goma, DRC ')).toEqual(['CD']);
+    expect(readPlaces('McLean, VA')).toEqual(['US']);
+    expect(readPlaces('Casablanca, MA')).toEqual(['MA']);
+    expect(readPlaces('Remote: Midwest US')).toEqual(['US']);
+    expect(readPlaces('United States + International')).toBeNull();
+    expect(readPlaces('Remote - US Timezones')).toBeNull();
+    expect(readPlaces('Munich / Remote')).toEqual(['DE']);
+    expect(placesFromAdvert('Maths Tutor (Remote in US, Part-Time)', '')).toEqual(['US']);
+    expect(placesFromAdvert('Engineer (Remote/Global)', '')).toEqual(['*']);
+    expect(placesFromAdvert('Cyber Analyst', 'You must have an active security clearance.')).toEqual(['US']);
+    expect(placesFromAdvert('Web Developer (Part-Time)', 'Join us. We offer a 401(k) to staff in the US.')).toBeNull();
     expect(readPlaces('Accra, Ghana; Kigali, Rwanda')).toEqual(['GH', 'RW']);
     expect(readPlaces('East Africa')).toContain('RW');
   });

@@ -41,6 +41,7 @@ export const api = {
   addJob: (advert: Pasted & { text: string }) => call<{ job: JobDetails }>('POST', '/jobs', advert).then((r) => r.job),
   saveJob: (id: string, stage: 'saved' | 'applied', appliedOn: string | null) => call<void>('POST', `/jobs/${id}/save`, { stage, appliedOn }),
   hideJob: (id: string) => call<void>('POST', `/jobs/${id}/hide`),
+  addCompany: (company: string) => call<{ name: string; total: number; open: number; page: string }>('POST', '/companies', { company }),
   hidden: () => call<{ jobs: HiddenJob[] }>('GET', '/hidden').then((r) => r.jobs),
   unhideJob: (id: string) => call<void>('DELETE', `/jobs/${id}/hide`),
   remove: (id: string) => call<void>('DELETE', `/applications/${id}`),

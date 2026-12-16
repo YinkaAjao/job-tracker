@@ -8,7 +8,9 @@ import { createApp, handleErrors } from '../server/app.ts';
 import { howToApply, plainText, readable, salaryText, summarise } from '../server/advert.ts';
 import { openDb, type Db } from '../server/db.ts';
 import { testDb } from './db.ts';
-import { createRefresher, readLevel, toListing, type Raw } from '../server/feeds.ts';
+import { boardNames, readBoardLink } from '../server/companies.ts';
+import { readLevel, toListing, type Raw } from '../server/feeds.ts';
+import { createRefresher } from '../server/refresh.ts';
 
 const now = Math.floor(Date.now() / 1000);
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
@@ -16,18 +18,35 @@ const advert = (title: string, where: string[], text: string) => ({
   guid: `https://himalayas.app/${title}`, applicationLink: `https://himalayas.app/${title}?utm_source=api`, title, companyName: 'Fernway', description: `<p>${text}</p>`, pubDate: now, expiryDate: now + 86_400, locationRestrictions: where, seniority: ['Entry-level'], employmentType: 'Full Time', minSalary: 30000, maxSalary: 42000, currency: 'USD', salaryPeriod: 'annual',
 });
 const calls: string[] = [];
+const notThere = (host: string): never => { throw new Error(`${host} answered 404`); };
 /** Stands in for the job boards, so tests never touch the network. */
 async function fakeBoards(url: string) {
   calls.push(url);
   if (url.includes('remoteok')) throw new Error('remoteok.com answered 503');
   if (url.includes('jobicy')) return { jobs: [] };
   if (url.includes('arbeitnow')) return { data: [{ slug: 'berlin', url: 'https://www.arbeitnow.com/berlin', title: 'Backend Developer', company_name: 'Quillstack', description: 'Python, Django, SQL', created_at: now, location: 'Berlin, Germany', remote: false, job_types: [] }] };
+  // Quillstack advertises on a job board and has its own page. Fernway's name is used by someone else.
+  const own = (id: number, title: string, where: string) => ({ id, absolute_url: `https://own.example/${id}`, title, location: { name: where }, content: 'Python, Django and SQL', first_published: daysAgo(3), departments: [] });
+  if (/greenhouse.*\/quillstack\/jobs/.test(url)) return { jobs: [own(1, 'Backend Developer', 'Berlin, Germany'), own(2, 'Python Engineer', 'Remote, Worldwide'), own(3, 'Django Developer', 'Accra, Ghana')] };
+  if (/greenhouse.*\/fernway\/jobs/.test(url)) return { jobs: [own(4, 'Forklift Driver', 'Worldwide')] };
+  if (/greenhouse.*\/umoja-pay\/jobs/.test(url)) return { jobs: [own(5, 'Python Tutor', 'Kigali, Rwanda'), own(6, 'Django Tutor', 'Texas, United States')] };
+  if (/greenhouse.*\/homebody\/jobs/.test(url)) return { jobs: [...['Austin, TX', 'Denver, CO', 'Remote - US'].map((where, i) => own(20 + i, 'Django Lead', where)), own(23, 'Python Lead', 'Remote')] };
+  if (url.endsWith('/boards/homebody')) return { name: 'Homebody' };
+  if (url.endsWith('/boards/umoja-pay')) return { name: 'Umoja Pay Ltd' };
+  if (/brokenco/.test(url)) throw new Error('boards-api.greenhouse.io answered 500');
   if (url.includes('greenhouse')) {
     if (!url.includes('oneacrefund')) throw new Error('boards-api.greenhouse.io answered 404');
     return { jobs: [{ id: 7, absolute_url: 'https://oneacrefund.example/7', title: 'Warehouse Officer', location: { name: 'Kigali, Rwanda' }, content: '&lt;p&gt;Inventory management and logistics&lt;/p&gt;', first_published: daysAgo(200), departments: [], metadata: [{ name: 'Employment Type', value: 'Full-time' }, { name: 'Expected Manager', value: { name: null } }] },
       { id: 8, absolute_url: 'https://oneacrefund.example/8', title: 'Forgotten Officer', location: { name: 'Kigali, Rwanda' }, content: 'Excel', first_published: daysAgo(400), departments: [] }] };
   }
-  if (url.includes('lever')) return url.includes('superside') ? [{ id: 'l', text: 'Brand Designer', hostedUrl: 'https://jobs.lever.co/superside/l', categories: { location: 'Global', allLocations: ['Global'], commitment: 'Contractor' }, createdAt: Date.now(), workplaceType: 'remote', description: '<p>Join us</p>', lists: [{ text: 'You have', content: '<li>Figma</li><li>Typography</li>' }], additional: '' }] : [];
+  if (/lever.*\/movedon/.test(url)) return [];
+  if (/workable.*\/movedon/.test(url)) {
+    const job = { shortcode: 'W1', url: 'https://apply.workable.com/j/W1', title: 'Data Clerk', published_on: daysAgo(2).slice(0, 10), employment_type: 'Full-time', telecommuting: true, description: '<p>Excel and data entry</p>' };
+    return { name: 'Moved On', jobs: [{ ...job, country: 'Kenya' }, { ...job, country: 'Rwanda', city: 'Kigali' }] };
+  }
+  if (url.includes('workable')) notThere('apply.workable.com');
+  if (url.includes('lever')) return url.includes('superside') ? [{ id: 'l', text: 'Brand Designer', hostedUrl: 'https://jobs.lever.co/superside/l', categories: { location: 'Global', allLocations: ['Global'], commitment: 'Contractor' }, createdAt: Date.now(), workplaceType: 'remote', description: '<p>Join us</p>', lists: [{ text: 'You have', content: '<li>Figma</li><li>Typography</li>' }], additional: '' }] : notThere('api.lever.co');
+  if (url.includes('ashby') && !/idinsight|m-kopa|ozow/.test(url)) notThere('api.ashbyhq.com');
   if (url.includes('ashby')) return { jobs: [{ id: 'a', jobUrl: 'https://jobs.ashbyhq.com/a', title: 'Field Auditor', location: 'Nairobi', secondaryLocations: [], isRemote: false, employmentType: 'FullTime', publishedAt: new Date().toISOString(), descriptionHtml: '<p>Internal audits and Excel</p>' }] };
   if (url.includes('country=RW')) return { jobs: [advert('Junior Web Developer', ['Rwanda', 'Kenya'], 'React, Node.js, SQL and Docker')] };
   return { jobs: [advert('Software Engineer', [], 'React, Node.js, SQL and Git'), advert('Sales Manager', [], 'Negotiation, HubSpot and cold calling.</p><p>To apply, send your CV to jobs@example.com.')] };
@@ -39,7 +58,7 @@ beforeAll(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   db = await testDb();
   refresh = createRefresher(db, { get: fakeBoards, gap: 0 });
-  app = createApp(db, { authLimit: 1000 });
+  app = createApp(db, { authLimit: 1000, get: fakeBoards });
   app.use(handleErrors);
 });
 afterAll(() => db.close());
@@ -66,10 +85,10 @@ describe('matches', () => {
     await refresh();
     const here = (await agent.get('/api/matches')).body;
     expect(here.collecting).toBe(false);
-    expect(here.jobs.map((j: { title: string }) => j.title)).toEqual(['Junior Web Developer', 'Software Engineer']);
+    expect(here.jobs.map((j: { title: string }) => j.title)).toEqual(['Junior Web Developer', 'Software Engineer', 'Python Engineer']);
     expect(here.jobs[0]).toMatchObject({ score: 75, have: ['React', 'Node.js', 'SQL'], missing: ['Docker'], source: 'Himalayas' });
     const everywhere = (await agent.get('/api/matches?elsewhere=1')).body;
-    expect(everywhere.total).toBe(3);
+    expect(everywhere.total).toBe(4);
     expect(everywhere.gaps).toEqual(here.gaps);
   });
 
@@ -77,7 +96,7 @@ describe('matches', () => {
     const agent = await signedIn();
     const titles = async (query: string) => (await agent.get(`/api/matches?${query}`).expect(200)).body.jobs.map((j: { title: string }) => j.title);
     expect(await titles('field=sales')).toEqual(['Sales Manager']);
-    expect(await titles('field=all')).toHaveLength(5);
+    expect(await titles('field=all')).toHaveLength(6);
     expect(await titles('q=junior')).toEqual(['Junior Web Developer']);
     expect(await titles('field=all&q=hubspot')).toEqual(['Sales Manager']);
     expect(await titles('field=all&q=kigali')).toEqual(['Warehouse Officer']);
@@ -320,5 +339,58 @@ describe('AI-training tasks', () => {
     expect(field('micro1', 'Use your accounting skills to help train next-generation AI systems')).toBe('labelling');
     expect(field('micro1', 'Accounting and Excel for our finance team')).toBe('finance');
     expect(field('Mercorama', 'Accounting and Excel')).toBe('finance');
+  });
+});
+
+describe('employers’ own pages', () => {
+  const names = async () => (await db.query<{ name: string }>('select name from employers where not listed')).map((e) => e.name);
+  it('are found from the job boards, but only when a vacancy matches', async () => {
+    expect(await names()).toContain('Quillstack');
+    expect(await names()).not.toContain('Fernway');
+    expect(calls.filter((url) => url.includes('workable'))).toEqual([]);
+    const titles = (await db.query<{ title: string }>("select title from jobs where source = 'Quillstack’s careers page' order by 1")).map((j) => j.title);
+    expect(titles).toEqual(['Python Engineer']);
+  });
+  it('are read again when someone joins from a new country', async () => {
+    await signedIn({ skills: ['Python'], country: 'GH', level: 'entry', fields: [] });
+    await refresh();
+    expect(await db.query("select 1 from jobs where source = 'Quillstack’s careers page' and title = 'Django Developer'")).toHaveLength(1);
+  });
+  it('can be added by anyone, for everyone', async () => {
+    const [me, other] = [await signedIn(), await signedIn()];
+    expect((await me.post('/api/companies').send({ company: 'Umoja Pay' }).expect(200)).body).toEqual({ name: 'Umoja Pay Ltd', total: 2, open: 1, page: 'https://job-boards.greenhouse.io/umoja-pay' });
+    expect((await other.get('/api/matches?q=umoja+pay+ltd&field=all')).body.jobs.map((j: { title: string }) => j.title)).toEqual(['Python Tutor']);
+    expect((await other.post('/api/companies').send({ company: 'https://boards.greenhouse.io/umoja-pay/jobs/5' }).expect(200)).body.name).toBe('Umoja Pay Ltd');
+    expect((await names()).filter((n) => n === 'Umoja Pay Ltd')).toHaveLength(1);
+  });
+  it('skip an empty page, and count a job in several places once', async () => {
+    const agent = await signedIn();
+    expect((await agent.post('/api/companies').send({ company: 'MovedOn' }).expect(200)).body).toEqual({ name: 'Moved On', total: 1, open: 1, page: 'https://apply.workable.com/movedon/' });
+    expect(await db.query("select places, location from jobs where source = 'Moved On’s careers page'")).toEqual([{ places: ['KE', 'RW'], location: 'Kenya, Kigali, Rwanda' }]);
+  });
+  it('treats “Remote” as the only country a company hires in', async () => {
+    expect((await (await signedIn()).post('/api/companies').send({ company: 'Homebody' }).expect(200)).body).toMatchObject({ total: 4, open: 0 });
+  });
+  it('say so when a company can’t be read, and never open other sites', async () => {
+    const agent = await signedIn();
+    await agent.post('/api/companies').send({ company: 'Nobody Here' }).expect(404);
+    const before = calls.length;
+    await agent.post('/api/companies').send({ company: 'http://169.254.169.254/latest' }).expect(404);
+    expect(calls).toHaveLength(before);
+    await agent.post('/api/companies').send({ company: 'BrokenCo' }).expect(502);
+    await agent.post('/api/companies').send({ company: '' }).expect(400);
+    await request(app).post('/api/companies').send({ company: 'Quillstack' }).expect(401);
+    await (await signedIn(null)).post('/api/companies').send({ company: 'Quillstack' }).expect(409);
+  });
+  it('are recognised from names and links', () => {
+    expect(boardNames('One Acre Fund, Inc.')).toEqual(['oneacrefund', 'one-acre-fund']);
+    expect(boardNames('株式会社')).toEqual([]);
+    expect(readBoardLink('https://boards.greenhouse.io/embed/job_board?for=acme&b=1')).toEqual({ on: 'greenhouse', board: 'acme' });
+    expect(readBoardLink('https://job-boards.eu.greenhouse.io/acme/jobs/1')).toEqual({ on: 'greenhouse', board: 'acme' });
+    expect(readBoardLink('jobs.ashbyhq.com/Acme-Co/123')).toEqual({ on: 'ashby', board: 'acme-co' });
+    expect(readBoardLink('https://jobs.lever.co/acme')).toEqual({ on: 'lever', board: 'acme' });
+    expect(readBoardLink('https://apply.workable.com/acme/j/ABC/')).toEqual({ on: 'workable', board: 'acme' });
+    expect(readBoardLink('https://apply.workable.com/j/ABC')).toBeNull();
+    expect(readBoardLink('https://acme.example/careers')).toBeNull();
   });
 });

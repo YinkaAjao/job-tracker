@@ -1,4 +1,5 @@
 import { Router, type Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { isDirect } from '../shared/apply.ts';
 import { isStarter, moneyRequest, warnings, yearsAsked } from '../shared/checks.ts';
@@ -9,8 +10,9 @@ import { COUNTRIES, readPlaces } from '../shared/places.ts';
 import { readRequirements, SKILL_NAMES } from '../shared/skills.ts';
 import type { User } from '../shared/types.ts';
 import { applyEmails, howToApply, readableText, summarise } from './advert.ts';
+import { addEmployer } from './companies.ts';
 import type { Db } from './db.ts';
-import { feedsFor, readLevel, readType } from './feeds.ts';
+import { feedsFor, readLevel, readType, type Get } from './feeds.ts';
 
 const SHOWN = 80;
 const known = new Set(SKILL_NAMES);
@@ -59,7 +61,7 @@ const VISIBLE = (user: string) => `(j.user_id is null or j.user_id = ${user})`;
 const HIDDEN = 'from hidden_jobs h join jobs j on j.id = h.job_id where h.user_id = $1 and (j.expires_at is null or j.expires_at > now())';
 type Extra = Pick<Listed, 'id' | 'type' | 'salary' | 'summary' | 'closesAt'>;
 
-export function jobRoutes(db: Db, refresh: () => void) {
+export function jobRoutes(db: Db, refresh: () => void, get: Get) {
   const api = Router();
   const owner = (res: Response) => (res.locals.user as User).id;
   const getProfile = async (userId: string) => (await db.query<Profile>('select skills, country, level, fields from profiles where user_id = $1', [userId]))[0] ?? null;
@@ -152,6 +154,20 @@ export function jobRoutes(db: Db, refresh: () => void) {
        select id from a`, [owner(res), req.params.id, stage, appliedOn]);
     if (!row && !(await db.query(`select 1 from jobs j where id = $1 and ${VISIBLE('$2')}`, [req.params.id, owner(res)])).length) { res.status(404).json({ error: 'That job is no longer listed.' }); return; }
     res.status(204).end();
+  });
+
+  const addLimit = rateLimit({ windowMs: 60 * 60_000, limit: 20, keyGenerator: (_req, res) => owner(res as Response), message: { error: 'You’ve added a lot of companies. Try again in an hour.' } });
+  api.post('/companies', addLimit, async (req, res) => {
+    const { company } = z.object({ company: text(300).min(2, 'Enter a company name or a link.') }).parse(req.body);
+    const profile = await getProfile(owner(res));
+    if (!profile) { res.status(409).json({ error: 'Add your skills first, so there is something to compare.' }); return; }
+    try {
+      const added = await addEmployer(db, get, company, profile.country);
+      if (added) res.json(added); else res.status(404).json({ error: 'We can’t read that company’s jobs.' });
+    } catch (e) {
+      console.error(`Could not add a company: ${(e as Error).message}`);
+      res.status(502).json({ error: 'That company’s job page isn’t answering. Try again in a few minutes.' });
+    }
   });
 
   api.get('/hidden', async (_req, res) => {

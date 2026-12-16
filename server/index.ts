@@ -1,7 +1,7 @@
 import express from 'express';
 import { createApp, handleErrors } from './app.ts';
 import { openDb } from './db.ts';
-import { createRefresher } from './feeds.ts';
+import { createRefresher } from './refresh.ts';
 
 const production = process.argv.includes('--production');
 const port = Number(process.env.PORT ?? 3000);

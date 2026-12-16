@@ -3,6 +3,7 @@ import { FIELD_IDS, FIELDS, type Field } from '../shared/fields.ts';
 import { isDirect } from '../shared/apply.ts';
 import { LEVEL_LABEL, PASTED, STRONG, type Listed, type Matches, type Profile } from '../shared/match.ts';
 import { countryName } from '../shared/places.ts';
+import { AddCompany } from './AddCompany.tsx';
 import { api } from './api.ts';
 import { shortDate, today } from './dates.ts';
 import { Gaps } from './Gaps.tsx';
@@ -35,6 +36,8 @@ export function Jobs({ view, onSaved, onError, onPage }: Props) {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(false);
   const [pasting, setPasting] = useState(false);
+  /** What the add-a-company box starts with, while it's open. */
+  const [adding, setAdding] = useState<string>();
   const [showHidden, setShowHidden] = useState(false);
   const [open, setOpen] = useState<string>();
   // Beside the list, the best match opens by itself until someone closes it.
@@ -137,16 +140,17 @@ export function Jobs({ view, onSaved, onError, onPage }: Props) {
               <h2 id="list-title">{data.strong > 0 ? `${data.strong} strong ${data.strong === 1 ? 'match' : 'matches'}` : 'No strong matches yet'}</h2>
               <p>{data.total} {data.total === 1 ? 'job' : 'jobs'} {elsewhere ? 'worldwide' : `open to ${home}`}</p>
             </div>
-            <button className="link" onClick={() => setEditing(true)}>Change skills or CV</button>
+            <div className="links"><button className="link" onClick={() => setEditing(true)}>Change skills or CV</button><button className="link" data-guide="company" onClick={() => setAdding('')}>Add a company</button></div>
           </div>
           {jobs.length === 0
-            ? <div className="empty"><h3>No jobs to show</h3><p>{data.collecting ? 'They’re on their way.' : search || field || filtersOn ? 'Try another search, or turn off a filter.' : 'New jobs are collected every six hours.'}</p></div>
+            ? <div className="empty"><h3>No jobs to show</h3><p>{data.collecting ? 'They’re on their way.' : search || field || filtersOn ? 'Try another search, or turn off a filter.' : 'New jobs are collected every six hours.'}</p>{search && <button className="quiet" onClick={() => setAdding(search)}>Add “{search}” as a company</button>}</div>
             : <ol className={loading ? 'rows updating' : 'rows'} aria-busy={loading}>{jobs.map((job, i) => <Row key={job.id} job={job} first={i === 0} current={job.id === shown} onOpen={() => { setOpen(job.id); setClosed(false); }} onMore={() => { setTyped(job.company); scrollTo({ top: 0 }); }} />)}</ol>}
           <p className="more">{data.total > jobs.length && jobs.length > 0 && `Showing ${jobs.length} of your best. Search to see others. `}Jobs come from <a href="https://himalayas.app" target="_blank" rel="noopener">Himalayas</a>, <a href="https://jobicy.com" target="_blank" rel="noopener">Jobicy</a>, <a href="https://remoteok.com" target="_blank" rel="noopener">Remote OK</a>, <a href="https://www.arbeitnow.com" target="_blank" rel="noopener">Arbeitnow</a> and employers’ own sites.</p>
         </section>
         {isWide && viewer && <div className="pane" data-guide="job" role="region" aria-label="Selected job" key={shown} tabIndex={0}><JobView {...viewer} onClose={close} /></div>}
       </div>
       <div role="status" className="toast">{gone && <p>{DONE[gone.how]}: {gone.title} {gone.how === 'hidden' && <button className="link" onClick={() => void undoHide(gone.id)}>Undo</button>}</p>}</div>
+      {adding !== undefined && <AddCompany start={adding} country={profile.country} onClose={() => { setAdding(undefined); void load(); }} onPaste={() => { setAdding(undefined); setPasting(true); }} onShow={(company) => { setAdding(undefined); setField('all'); setTyped(company); setSearch(company); }} />}
       {showHidden && <Hidden onClose={(changed) => { setShowHidden(false); if (changed) void load(); }} />}
       {pasting && <Paste onClose={() => setPasting(false)} onAdded={(job) => { setPasting(false); setOpen(job.id); void load(); }} />}
       {!isWide && viewer && <JobSheet key={shown} {...viewer} onClose={() => setOpen(undefined)} />}
