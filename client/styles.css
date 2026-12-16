@@ -87,6 +87,7 @@ dialog form{display:grid;gap:18px}
 .check{display:inline-flex;align-items:center;gap:10px;font-weight:400;min-height:44px}.check input{width:20px;min-height:20px;height:20px;flex:none;accent-color:var(--deep)}
 .toast p{background:var(--deep);color:#fff;border-radius:8px;padding:10px 14px;margin-bottom:10px}.toast .link{color:var(--sun);margin-left:8px}
 .jobs{display:grid;gap:12px;margin-top:6px}
+.updating{opacity:.5;transition:opacity .2s .25s}
 .job{display:grid;grid-template-columns:92px 1fr auto;gap:20px;background:#fff;border-radius:12px;padding:18px 20px 18px 18px;align-items:start}
 .score{background:#e4ebe9;border-radius:10px;padding:12px 6px;text-align:center;display:grid;line-height:1.15}.score b{font-size:26px}.score span{font-size:14px}
 .strong .score{background:var(--sun);color:#2c2000}

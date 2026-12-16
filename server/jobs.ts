@@ -97,7 +97,7 @@ export function jobRoutes(db: Db, refresh: () => void) {
       'select count(*) filter (where feed = any($1)) = cardinality($1::text[]) as tried, max(ok_at)::text as "checkedAt" from feed_runs', [feedsFor(profile.country)]);
     res.json({
       profile, jobs: top.flatMap((job) => { const extra = extras.get(job.id); return extra ? [{ ...job, ...extra }] : []; }), total: ranked.length, reachable: reachable.length, strong: ranked.filter((j) => j.score >= STRONG).length,
-      gaps: skillGaps(reachable, profile).slice(0, 12), collecting: !runs!.tried, checkedAt: runs!.checkedAt,
+      gaps: q ? [] : skillGaps(reachable, profile), collecting: !runs!.tried, checkedAt: runs!.checkedAt,
     } satisfies Matches);
   });
 

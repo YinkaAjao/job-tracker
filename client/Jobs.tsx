@@ -24,13 +24,17 @@ export function Jobs({ view, onSaved, onError }: Props) {
   const [open, setOpen] = useState<Listed>();
   const [gone, setGone] = useState<{ job: Listed; how: How }>();
   const latest = useRef(0);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => { const timer = setTimeout(() => setSearch(typed.trim()), 300); return () => clearTimeout(timer); }, [typed]);
   const load = useCallback(async () => {
     const turn = ++latest.current;
-    try { const next = await api.matches({ elsewhere, field, q: search }); if (turn === latest.current) setData(next); } catch (e) { if (turn === latest.current) onError(e); }
+    setLoading(true);
+    try { const next = await api.matches({ elsewhere, field, q: search }); if (turn === latest.current) setData(next); } catch (e) { if (turn === latest.current) onError(e); } finally { if (turn === latest.current) setLoading(false); }
   }, [elsewhere, field, search, onError]);
   useEffect(() => { void load(); }, [load]);
+  // Searching is for the list of jobs; the skills gap covers them all.
+  useEffect(() => { if (view === 'skills') { setTyped(''); setSearch(''); } }, [view]);
   // The first visit from a new country takes a little while to collect.
   useEffect(() => {
     if (!data?.collecting) return;
@@ -89,7 +93,7 @@ export function Jobs({ view, onSaved, onError }: Props) {
       <div role="status" className="toast">{gone && <p>{DONE[gone.how]}: {gone.job.title} {gone.how === 'hidden' && <button className="link" onClick={() => void undoHide(gone.job)}>Undo</button>}</p>}</div>
       {data.jobs.length === 0
         ? <div className="empty"><h2>No jobs to show</h2><p>{data.collecting ? 'They’re on their way.' : search || field ? 'Try another search or kind of work.' : 'New jobs are collected every six hours.'}</p></div>
-        : <ol className="jobs">{data.jobs.map((job) => <JobRow key={job.id} job={job} home={home} onOpen={() => setOpen(job)} onSave={() => void dismiss(job, 'saved')} onHide={() => void dismiss(job, 'hidden')} />)}</ol>}
+        : <ol className={loading ? 'jobs updating' : 'jobs'} aria-busy={loading}>{data.jobs.map((job) => <JobRow key={job.id} job={job} home={home} onOpen={() => setOpen(job)} onSave={() => void dismiss(job, 'saved')} onHide={() => void dismiss(job, 'hidden')} />)}</ol>}
       {data.total > data.jobs.length && data.jobs.length > 0 && <p className="more">Showing your best {data.jobs.length} of {data.total}. Search to narrow them down.</p>}
       <p className="more">Jobs from <a href="https://himalayas.app" target="_blank" rel="noopener">Himalayas</a>, <a href="https://jobicy.com" target="_blank" rel="noopener">Jobicy</a>, <a href="https://remoteok.com" target="_blank" rel="noopener">Remote OK</a>, <a href="https://www.arbeitnow.com" target="_blank" rel="noopener">Arbeitnow</a> and employers’ own careers pages.</p>
       {pasting && <Paste onClose={() => setPasting(false)} onAdded={(job) => { setPasting(false); setOpen(job); void load(); }} />}

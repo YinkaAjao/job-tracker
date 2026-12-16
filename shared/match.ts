@@ -122,6 +122,8 @@ export function dedupe(jobs: Job[], country: string): Job[] {
   return [...best.values()];
 }
 
+const EITHER = new Intl.ListFormat('en-GB', { type: 'disjunction' });
+
 export function rankJobs(jobs: Job[], profile: Profile): Match[] {
   const known = withImplied(profile.skills);
   return jobs.map((job) => {
@@ -130,7 +132,7 @@ export function rankJobs(jobs: Job[], profile: Profile): Match[] {
     return {
       ...rest, score: score(job, known, profile.level), access: reach(job, profile.country),
       have: [...new Set(asks.flatMap((anyOf) => anyOf.filter((s) => known.has(s))))],
-      missing: asks.filter((anyOf) => !anyOf.some((s) => known.has(s))).map((anyOf) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(anyOf)),
+      missing: asks.filter((anyOf) => !anyOf.some((s) => known.has(s))).map((anyOf) => EITHER.format(anyOf)),
     };
   }).sort((a, b) => b.score - a.score || b.postedAt.localeCompare(a.postedAt));
 }
@@ -138,17 +140,23 @@ export function rankJobs(jobs: Job[], profile: Profile): Match[] {
 /** Jobs at your level or one step above: the ones worth learning for. */
 export const withinReach = (jobs: Job[], level: Level) => jobs.filter((job) => levelsAbove(job, level) <= 1);
 
-/** For each skill you lack: how many jobs ask for it, and how many would become strong matches if you learned it. */
-export function skillGaps(jobs: Job[], profile: Profile): Gap[] {
+/** For the skills you lack that come up most: how many jobs ask for each, and how many would become strong matches if you learned it. */
+export function skillGaps(jobs: Job[], profile: Profile, most = 12): Gap[] {
   const known = withImplied(profile.skills);
-  const wanted = new Map<string, number>();
+  const wanted = new Map<string, number>(), weak = new Map<string, Job[]>();
   for (const job of jobs) {
-    const unmet = requirements(job).filter((anyOf) => !anyOf.some((s) => known.has(s)));
-    for (const s of new Set(unmet.flat())) if (belongs(s, job.field)) wanted.set(s, (wanted.get(s) ?? 0) + 1);
+    const unmet = new Set(requirements(job).filter((anyOf) => !anyOf.some((s) => known.has(s))).flat());
+    const isWeak = unmet.size > 0 && score(job, known, profile.level) < STRONG;
+    for (const s of unmet) {
+      if (belongs(s, job.field)) wanted.set(s, (wanted.get(s) ?? 0) + 1);
+      if (isWeak) weak.set(s, [...(weak.get(s) ?? []), job]);
+    }
   }
-  const weak = jobs.filter((job) => score(job, known, profile.level) < STRONG);
-  return [...wanted].map(([skill, count]) => {
+  const common = [...wanted].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, most);
+  return common.map(([skill, count]) => {
     const after = withImplied([...known, skill]);
-    return { skill, jobs: count, share: Math.round((count / jobs.length) * 100), unlocks: weak.filter((job) => score(job, after, profile.level) >= STRONG).length };
+    // Learning a skill only changes the jobs that ask for it, or for something it covers.
+    const affected = new Set([...after].filter((s) => !known.has(s)).flatMap((s) => weak.get(s) ?? []));
+    return { skill, jobs: count, share: Math.round((count / jobs.length) * 100), unlocks: [...affected].filter((job) => score(job, after, profile.level) >= STRONG).length };
   }).sort((a, b) => b.jobs - a.jobs || b.unlocks - a.unlocks || a.skill.localeCompare(b.skill));
 }
