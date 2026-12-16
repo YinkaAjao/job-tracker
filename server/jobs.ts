@@ -1,8 +1,9 @@
 import { Router, type Response } from 'express';
 import { z } from 'zod';
+import { isDirect } from '../shared/apply.ts';
 import { isStarter, moneyRequest, warnings, yearsAsked } from '../shared/checks.ts';
 import { FIELD_IDS, readField } from '../shared/fields.ts';
-import { dedupe, LEVELS, PASTED, rankJobs, reach, skillGaps, STRONG, withinReach, type Job, type JobDetails, type Listed, type Matches, type Profile } from '../shared/match.ts';
+import { dedupe, LEVELS, PASTED, rankJobs, reach, skillGaps, STRONG, variety, withinReach, type HiddenJob, type Job, type JobDetails, type Listed, type Matches, type Profile } from '../shared/match.ts';
 import { isRemote } from '../shared/pasted.ts';
 import { COUNTRIES, readPlaces } from '../shared/places.ts';
 import { readRequirements, SKILL_NAMES } from '../shared/skills.ts';
@@ -30,6 +31,10 @@ const matchesQuery = z.object({
   paid: z.literal('1').optional(),
   /** Only jobs asking for little or no experience. */
   starter: z.literal('1').optional(),
+  /** Only adverts posted in this many days. */
+  posted: z.enum(['1', '7', '30', '90']).optional(),
+  /** Only adverts on the employer's own site. */
+  direct: z.literal('1').optional(),
   q: z.string().trim().max(100).toLowerCase().default(''),
 });
 const saveBody = z.object({ stage: z.enum(['saved', 'applied']).default('saved'), appliedOn: z.iso.date().nullable().default(null) }).default({ stage: 'saved', appliedOn: null });
@@ -50,6 +55,8 @@ const JOB = `j.id, j.source, j.url, j.title, j.company, j.field, j.level, j.kind
 const EXTRA = `j.type, j.salary, j.summary, to_char((j.expires_at - case when j.user_id is null then interval '0' else interval '1 day' end) at time zone 'utc', 'YYYY-MM-DD') as "closesAt"`;
 /** Adverts someone pasted are private to them. */
 const VISIBLE = (user: string) => `(j.user_id is null or j.user_id = ${user})`;
+/** Jobs someone has hidden that are still open. Closed ones are deleted, and their hidden mark goes with them. */
+const HIDDEN = 'from hidden_jobs h join jobs j on j.id = h.job_id where h.user_id = $1 and (j.expires_at is null or j.expires_at > now())';
 type Extra = Pick<Listed, 'id' | 'type' | 'salary' | 'summary' | 'closesAt'>;
 
 export function jobRoutes(db: Db, refresh: () => void) {
@@ -65,7 +72,7 @@ export function jobRoutes(db: Db, refresh: () => void) {
     const { type, salary, summary, closesAt, description, ...job } = row;
     const money = moneyRequest(description);
     job.asksMoney = money !== null;
-    return { ...rankJobs([job], profile)[0]!, warnings: warnings(job, profile.level, utcToday()), moneyRequest: money, type, salary, summary, closesAt, description, howToApply: howToApply(description), emails: applyEmails(description, job.source === PASTED) };
+    return { ...rankJobs([job], profile)[0]!, more: 0, warnings: warnings(job, profile.level, utcToday()), moneyRequest: money, type, salary, summary, closesAt, description, howToApply: howToApply(description), emails: applyEmails(description, job.source === PASTED) };
   }
 
   api.param('id', (_req, res, next, id) => {
@@ -83,14 +90,14 @@ export function jobRoutes(db: Db, refresh: () => void) {
   });
 
   api.get('/matches', async (req, res) => {
-    const { elsewhere, field, where, paid, starter, q } = matchesQuery.parse(req.query);
+    const { elsewhere, field, where, paid, starter, posted, direct, q } = matchesQuery.parse(req.query);
     const profile = await getProfile(owner(res));
-    if (!profile) { res.json({ profile, jobs: [], total: 0, reachable: 0, strong: 0, gaps: [], collecting: false, checkedAt: null } satisfies Matches); return; }
+    if (!profile) { res.json({ profile, jobs: [], total: 0, reachable: 0, strong: 0, gaps: [], collecting: false, checkedAt: null, hidden: 0 } satisfies Matches); return; }
     const fields = field === 'all' ? [] : field ? [field] : profile.fields;
     // Narrowed down in the database, so we only transfer jobs that could be shown.
     const all = await db.query<Job>(
       `select ${JOB} from jobs j where (j.expires_at is null or j.expires_at > now())
-       and case when j.user_id is null then j.seen_at > now() - interval '7 days'
+       and case when j.user_id is null then j.seen_at > now() - interval '7 days' and j.posted_at > now() - interval '1 year'
          and (cardinality($2::text[]) = 0 or j.field = any($2)) and ($3 or (j.places is null and j.remote) or j.places && array[$4, '*'])
          -- Your own pasted adverts show whatever kind of work they are, unless you picked one.
          else j.user_id = $1 and ($5::text is null or j.field = $5) end
@@ -98,16 +105,19 @@ export function jobRoutes(db: Db, refresh: () => void) {
        and not exists (select 1 from applications a where a.job_id = j.id and a.user_id = $1)`, [owner(res), fields, elsewhere === '1', profile.country, field && field !== 'all' ? field : null]);
     const unique = [...all.filter((j) => j.source === PASTED), ...dedupe(all.filter((j) => j.source !== PASTED), profile.country)];
     const possible = unique.filter((job) => reach(job, profile.country) !== 'closed');
-    const ranked = rankJobs(elsewhere ? unique : possible, profile).filter((job) => (!where || job.remote === (where === 'remote')) && (!paid || job.paid) && (!starter || isStarter(job)))
+    const since = posted ? new Date(Date.now() - Number(posted) * 86_400_000).toISOString().slice(0, 10) : '';
+    const ranked = rankJobs(elsewhere ? unique : possible, profile).filter((job) => (!where || job.remote === (where === 'remote')) && (!paid || job.paid) && (!starter || isStarter(job)) && (!direct || isDirect(job)) && job.postedAt >= since)
       .filter((job) => !q || [job.title, job.company, job.location, ...job.have, ...job.missing].some((t) => t.toLowerCase().includes(q)));
     const reachable = withinReach(possible, profile.level);
-    const top = ranked.slice(0, SHOWN);
+    // A search is often for one company, so that shows everything.
+    const top = q ? ranked.slice(0, SHOWN).map((job) => ({ ...job, more: 0 })) : variety(ranked, SHOWN);
     const extras = new Map((await db.query<Extra>(`select j.id, ${EXTRA} from jobs j where j.id = any($1)`, [top.map((j) => j.id)])).map((e) => [e.id, e]));
     const [runs] = await db.query<{ tried: boolean; checkedAt: string | null }>(
       'select count(*) filter (where feed = any($1)) = cardinality($1::text[]) as tried, max(ok_at)::text as "checkedAt" from feed_runs', [feedsFor(profile.country)]);
+    const [{ hidden }] = await db.query<{ hidden: number }>(`select count(*)::int as hidden ${HIDDEN}`, [owner(res)]) as [{ hidden: number }];
     res.json({
       profile, jobs: top.flatMap((job) => { const extra = extras.get(job.id); return extra ? [{ ...job, ...extra, warnings: warnings(job, profile.level, utcToday()) }] : []; }), total: ranked.length, reachable: reachable.length, strong: ranked.filter((j) => j.score >= STRONG).length,
-      gaps: q ? [] : skillGaps(reachable, profile), collecting: !runs!.tried, checkedAt: runs!.checkedAt,
+      gaps: q ? [] : skillGaps(reachable, profile), collecting: !runs!.tried, checkedAt: runs!.checkedAt, hidden,
     } satisfies Matches);
   });
 
@@ -142,6 +152,10 @@ export function jobRoutes(db: Db, refresh: () => void) {
        select id from a`, [owner(res), req.params.id, stage, appliedOn]);
     if (!row && !(await db.query(`select 1 from jobs j where id = $1 and ${VISIBLE('$2')}`, [req.params.id, owner(res)])).length) { res.status(404).json({ error: 'That job is no longer listed.' }); return; }
     res.status(204).end();
+  });
+
+  api.get('/hidden', async (_req, res) => {
+    res.json({ jobs: await db.query<HiddenJob>(`select j.id, j.title, j.company ${HIDDEN} order by j.title, j.id`, [owner(res)]) });
   });
 
   api.post('/jobs/:id/hide', async (req, res) => {

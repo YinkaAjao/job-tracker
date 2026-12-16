@@ -29,6 +29,12 @@ function isEnglish(text: string) {
 /** Adult work, "start your own business" offers and referral schemes, which aren't jobs to match against a CV. */
 const NOT_A_JOB = /18\+|\bonlyfans\b|\bfan chat\b|\byour own\b.*\b(?:desk|product|business|agency)\b|\brefer a friend\b|\breferral program\b|\bprofit share\b|\btalent (?:pool|community)\b|\bpooling\b/i;
 
+/** Companies whose adverts are nearly all paid AI-training tasks, however the job title reads: "Accountant" there means checking a model's accounting answers. */
+const AI_TASKS = /^(?:mercor|alignerr|rise data labs|xperteez|telus international ai|outlier|dataannotation)\b/i;
+/** These also advertise ordinary jobs, so the advert has to say it. */
+const SOME_AI_TASKS = /^(?:micro1|invisible technologies|turing)\b/i;
+const TRAINS_AI = /\b(?:help(?:ing)? (?:\w+ )?(?:train|improve|shape)|train(?:ing)?|evaluat\w+) (?:[\w-]+ ){0,4}(?:ai|llms?|language) (?:models?|systems?|agents?)\b|\b(?:ai|model) training\b|\btraining data\b|\bfrontier (?:ai )?(?:models?|labs?)\b/i;
+
 /** Managers of accounts, projects or social media aren't necessarily senior; managers of engineers are. */
 const PEOPLE_MANAGER = /\b(?:engineering|development|software|data|general|regional|country|finance|marketing|sales|hr|operations|senior) manager\b/i;
 
@@ -64,7 +70,7 @@ export function toListing(source: string, raw: Raw): Listing | null {
   const type = readType(title, raw.type ?? ''), description = readable(raw.html);
   const kind: Kind = type === 'Internship' ? 'internship' : type === 'Contract' ? 'contract' : 'job';
   return {
-    source, sourceId: raw.sourceId, url: raw.url, title: title.slice(0, 160), company: company.slice(0, 120), field: readField(title, raw.categories, text), level: readLevel(title, raw.level, text), kind,
+    source, sourceId: raw.sourceId, url: raw.url, title: title.slice(0, 160), company: company.slice(0, 120), field: AI_TASKS.test(company) || (SOME_AI_TASKS.test(company) && TRAINS_AI.test(text)) ? 'labelling' : readField(title, raw.categories, text), level: readLevel(title, raw.level, text), kind,
     places: raw.places, location: raw.location.slice(0, 120), remote: raw.remote, skills, choices, postedAt, expiresAt: iso(raw.expiresAt),
     years: yearsAsked(text), asksMoney: moneyRequest(text) !== null,
     type, salary: raw.salary ?? '', summary: summarise(raw.excerpt ? plainText(raw.excerpt) : '', description), description,
@@ -87,7 +93,8 @@ async function himalayas(get: Get, where: string): Promise<Raw[]> {
     for (const j of list(jobs)) {
       const only: string[] = j.locationRestrictions ?? [];
       out.push({
-        sourceId: j.guid, url: j.guid, title: j.title, company: j.companyName, html: j.description ?? '', postedAt: new Date(j.pubDate * 1000), expiresAt: new Date(j.expiryDate * 1000),
+        // Their terms ask for this exact link on every Apply button.
+        sourceId: j.guid, url: j.applicationLink || j.guid, title: j.title, company: j.companyName, html: j.description ?? '', postedAt: new Date(j.pubDate * 1000), expiresAt: new Date(j.expiryDate * 1000),
         places: only.length ? readPlaces(only) : ['*'], location: only.length === 0 ? 'Anywhere' : only.length > 3 ? `${only.length} countries` : only.join(', '), remote: true, level: joined(j.seniority), type: j.employmentType,
         categories: [...(j.categories ?? []), ...(j.parentCategories ?? [])], excerpt: j.excerpt ?? '', salary: salaryText(j.minSalary, j.maxSalary, j.currency, j.salaryPeriod),
       });
@@ -108,6 +115,12 @@ async function employers(get: Get): Promise<Raw[]> {
           // "Flexible" means any of the countries they work in.
           const remote = isRemote(j.title, location) || /\b(?:flexible|anywhere|global)\b/i.test(location);
           out.push({ source: careersPage(name), sourceId: String(j.id), url: j.absolute_url, title: j.title, company: name, html: j.content ?? '', postedAt: new Date(j.first_published ?? j.updated_at), expiresAt: j.application_deadline ? new Date(j.application_deadline) : undefined, places: readPlaces(location), location, remote, type: stated, categories: (j.departments ?? []).map((d: any) => String(d.name)) });
+        }
+      } else if (on === 'lever') {
+        for (const j of list(await get(`https://api.lever.co/v0/postings/${board}?mode=json`))) {
+          const names: string[] = j.categories?.allLocations ?? [j.categories?.location].filter(Boolean), location = names.join(', ');
+          const html = [j.description, ...(j.lists ?? []).map((l: any) => `<h3>${l.text}</h3><ul>${l.content}</ul>`), j.additional].filter(Boolean).join('\n');
+          out.push({ source: careersPage(name), sourceId: j.id, url: j.hostedUrl, title: j.text, company: name, html, postedAt: new Date(j.createdAt), places: readPlaces(location), location, remote: j.workplaceType === 'remote' || isRemote(j.text, location), type: String(j.categories?.commitment ?? ''), categories: [joined(j.categories?.department), joined(j.categories?.team)] });
         }
       } else {
         const { jobs } = await get(`https://api.ashbyhq.com/posting-api/job-board/${board}`);
@@ -170,10 +183,14 @@ const countryKey = (code: string) => `himalayas:${code}`;
 /** Every feed that has to be read before someone in this country sees the full list. */
 export const feedsFor = (code: string) => [countryKey(code), ...Object.keys(FEEDS)];
 
+/** Some employers leave adverts up for years. After one, the job has most likely been filled. */
+const TOO_OLD = 365 * 86_400_000;
+
 /** Reading an advert takes a few milliseconds, so let waiting requests go first between each one. */
 async function readAll(source: string, raws: Raw[]): Promise<Listing[]> {
   const out = new Map<string, Listing>();
   for (const raw of raws) {
+    if (raw.postedAt.getTime() < Date.now() - TOO_OLD) continue;
     const listing = toListing(raw.source ?? source, raw);
     if (listing) out.set(`${listing.source} ${listing.sourceId}`, listing);
     await new Promise((next) => setImmediate(next));
@@ -227,9 +244,9 @@ export function createRefresher(db: Db, { get = fetchJson, gap = 700 }: { get?: 
         `insert into feed_runs (feed, ok_at, error) values ($1, case when $2::text is null then now() end, $2)
          on conflict (feed) do update set ok_at = coalesce(excluded.ok_at, feed_runs.ok_at), tried_at = now(), error = excluded.error`, [key, error]);
     }
-    // Employers take their own adverts down, so age alone doesn't mean one is out of date.
+    // Employers take their own adverts down, so those can stay for up to a year.
     // Adverts saved to someone's board are kept, so they can still read them before an interview.
-    await db.query(`delete from jobs j where (expires_at < now() or (user_id is null and seen_at < now() - interval '7 days') or (posted_at < now() - interval '90 days' and source not like '%careers page')) and not exists (select 1 from applications a where a.job_id = j.id)`);
+    await db.query(`delete from jobs j where (expires_at < now() or (user_id is null and seen_at < now() - interval '7 days') or (posted_at < now() - interval '90 days' and source not like '%careers page') or posted_at < now() - interval '1 year') and not exists (select 1 from applications a where a.job_id = j.id)`);
   }
 
   return () => (queue = queue.then(refresh).catch((e) => console.error('Jobs: refresh failed', e)));

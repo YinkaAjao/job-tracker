@@ -81,7 +81,9 @@ do $$ begin
   -- Jobs stored before adverts were kept have no description, so read every board again.
   if not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'jobs' and column_name = 'description') then delete from feed_runs; end if;
   -- Likewise for the checks on each advert, but the jobs already stored can be shown meanwhile.
-  if not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'jobs' and column_name = 'asks_money') then update feed_runs set ok_at = null, error = null; end if;
+  if not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'jobs' and column_name = 'asks_money')
+    -- And for the links people apply through, which were corrected when Google sign-in was added.
+    or not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'users' and column_name = 'google_id') then update feed_runs set ok_at = null, error = null; end if;
   -- Older databases don't allow "no_reply".
   alter table applications drop constraint if exists applications_stage_check;
   if not exists (select 1 from pg_constraint where conname = 'applications_stage_known' and conrelid = 'applications'::regclass) then
@@ -99,6 +101,9 @@ alter table jobs add column if not exists asks_money boolean not null default fa
 alter table jobs add column if not exists user_id uuid references users(id) on delete cascade;
 create index if not exists jobs_user on jobs(user_id) where user_id is not null;
 alter table profiles add column if not exists fields text[] not null default '{software,data}';
+alter table users add column if not exists google_id text unique;
+-- Sample accounts anyone could open without signing in. The app no longer makes them.
+delete from users where is_demo;
 alter table applications add column if not exists followed_up_on date;
 alter table applications add column if not exists job_id uuid references jobs(id) on delete set null;
 create unique index if not exists applications_user_job on applications(user_id, job_id);

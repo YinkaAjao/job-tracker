@@ -10,7 +10,11 @@ if (production && !url) console.warn('DATABASE_URL is not set: using the embedde
 
 const db = await openDb(url ? { url } : { dir: process.env.DATA_DIR ?? '.data/pg' });
 const refreshJobs = createRefresher(db);
-const app = createApp(db, { secure: production, refreshJobs: () => void refreshJobs() });
+const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = process.env;
+// Render sets its own address; anywhere else, use APP_URL.
+const appUrl = process.env.APP_URL ?? process.env.RENDER_EXTERNAL_URL ?? `http://localhost:${port}`;
+const google = clientId && clientSecret ? { clientId, clientSecret, appUrl } : undefined;
+const app = createApp(db, { secure: production, google, refreshJobs: () => void refreshJobs() });
 
 if (production) {
   app.use(express.static('dist'));

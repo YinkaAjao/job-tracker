@@ -45,6 +45,42 @@ const BY_SKILL: Record<string, [name: string, url: string][]> = {
   AutoCAD: [['Autodesk learning', 'https://www.autodesk.com/learn']], Revit: [['Autodesk learning', 'https://www.autodesk.com/learn']], CAD: [['Autodesk learning', 'https://www.autodesk.com/learn']], SolidWorks: [['MySolidWorks training', 'https://my.solidworks.com/training']], 'ArcGIS/QGIS': [['QGIS training manual', 'https://docs.qgis.org/latest/en/docs/training_manual/']], 'Embedded systems': [['Arduino tutorials', 'https://docs.arduino.cc/learn/']], 'Prompt writing': [['Prompt Engineering Guide', 'https://www.promptingguide.ai/']], English: [['British Council LearnEnglish', 'https://learnenglish.britishcouncil.org/']], French: [['RFI: learn French', 'https://francaisfacile.rfi.fr/en/']], Spanish: [['Duolingo', 'https://www.duolingo.com/']], German: [['DW: learn German', 'https://learngerman.dw.com/en/learn-german/s-9528']],
 };
 
+/** Free lessons that go with the links above. */
+const MORE: Record<string, [name: string, url: string][]> = {
+  Statistics: [['Khan Academy: statistics', 'https://www.khanacademy.org/math/statistics-probability']],
+  'Data analysis': [['Khan Academy: statistics', 'https://www.khanacademy.org/math/statistics-probability']],
+  'A/B testing': [['Khan Academy: statistics', 'https://www.khanacademy.org/math/statistics-probability']],
+  'Machine learning': [['Khan Academy: statistics', 'https://www.khanacademy.org/math/statistics-probability']],
+  JavaScript: [['W3Schools: JavaScript', 'https://www.w3schools.com/js/'], ['Khan Academy: computing', 'https://www.khanacademy.org/computing']],
+  HTML: [['W3Schools: HTML', 'https://www.w3schools.com/html/'], ['Khan Academy: computing', 'https://www.khanacademy.org/computing']],
+  CSS: [['W3Schools: CSS', 'https://www.w3schools.com/css/'], ['Khan Academy: computing', 'https://www.khanacademy.org/computing']],
+  SQL: [['W3Schools: SQL', 'https://www.w3schools.com/sql/'], ['Khan Academy: computing', 'https://www.khanacademy.org/computing']],
+  Python: [['W3Schools: Python', 'https://www.w3schools.com/python/'], ['Khan Academy: computing', 'https://www.khanacademy.org/computing']],
+  Java: [['W3Schools: Java', 'https://www.w3schools.com/java/']],
+  'C++': [['W3Schools: C++', 'https://www.w3schools.com/cpp/']],
+  PHP: [['W3Schools: PHP', 'https://www.w3schools.com/php/']],
+  Git: [['W3Schools: Git', 'https://www.w3schools.com/git/']],
+  Excel: [['W3Schools: Excel', 'https://www.w3schools.com/excel/']],
+  Accounting: [['Khan Academy: economics and finance', 'https://www.khanacademy.org/economics-finance-domain']],
+  'Financial analysis': [['Khan Academy: economics and finance', 'https://www.khanacademy.org/economics-finance-domain']],
+  'Financial modelling': [['Khan Academy: economics and finance', 'https://www.khanacademy.org/economics-finance-domain']],
+  'Investment analysis': [['Khan Academy: economics and finance', 'https://www.khanacademy.org/economics-finance-domain']],
+  'Credit analysis': [['Khan Academy: economics and finance', 'https://www.khanacademy.org/economics-finance-domain']],
+  'Risk management': [['Khan Academy: economics and finance', 'https://www.khanacademy.org/economics-finance-domain']],
+  CFA: [['Khan Academy: economics and finance', 'https://www.khanacademy.org/economics-finance-domain']],
+  Budgeting: [['Khan Academy: financial literacy', 'https://www.khanacademy.org/college-careers-more/financial-literacy']],
+  'Cash flow management': [['Khan Academy: financial literacy', 'https://www.khanacademy.org/college-careers-more/financial-literacy']],
+  Tax: [['Khan Academy: financial literacy', 'https://www.khanacademy.org/college-careers-more/financial-literacy']],
+  'Medical terminology': [['Khan Academy: health and medicine', 'https://www.khanacademy.org/science/health-and-medicine']],
+  'Patient care': [['Khan Academy: health and medicine', 'https://www.khanacademy.org/science/health-and-medicine']],
+  Nursing: [['Khan Academy: health and medicine', 'https://www.khanacademy.org/science/health-and-medicine']],
+  'Clinical experience': [['Khan Academy: health and medicine', 'https://www.khanacademy.org/science/health-and-medicine']],
+  'Public health': [['Khan Academy: health and medicine', 'https://www.khanacademy.org/science/health-and-medicine']],
+  Nutrition: [['Khan Academy: health and medicine', 'https://www.khanacademy.org/science/health-and-medicine']],
+  Pharmacy: [['Khan Academy: health and medicine', 'https://www.khanacademy.org/science/health-and-medicine']],
+  'Mental health': [['Khan Academy: health and medicine', 'https://www.khanacademy.org/science/health-and-medicine']],
+};
+
 /** Course lists for a whole kind of work, for skills without their own link. */
 const BY_FIELD: Partial<Record<Field, [string, string]>> = {
   software: ['freeCodeCamp', 'https://www.freecodecamp.org/learn/'], data: ['Kaggle Learn', 'https://www.kaggle.com/learn'], design: ['Figma: design basics', 'https://www.figma.com/resource-library/design-basics/'], marketing: ['HubSpot Academy', 'https://academy.hubspot.com/courses'], sales: ['HubSpot Academy', 'https://academy.hubspot.com/courses'], support: ['HubSpot customer service', 'https://academy.hubspot.com/courses/service'],
@@ -55,10 +91,10 @@ const BY_FIELD: Partial<Record<Field, [string, string]>> = {
 /** Where to start with a skill, then searches that always have something current. */
 export function learn(skill: string): { start: Resource[]; search: Resource[] } {
   const field = SKILL_FIELD.get(skill), general = field && BY_FIELD[field];
-  const start = (BY_SKILL[skill] ?? (general ? [general] : [])).map(([name, url]) => ({ name, url }));
+  const start = [...(BY_SKILL[skill] ?? (general ? [general] : [])), ...(MORE[skill] ?? [])].map(([name, url]) => ({ name, url }));
   const q = encodeURIComponent(skill);
-  return { start, search: [{ name: 'Coursera', url: `https://www.coursera.org/search?query=${q}` }, { name: 'YouTube', url: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${skill} full course`)}` }] };
+  return { start, search: [{ name: 'Coursera', url: `https://www.coursera.org/search?query=${q}` }, { name: 'edX', url: `https://www.edx.org/search?q=${q}` }, { name: 'Alison', url: `https://alison.com/courses?query=${q}` }, { name: 'YouTube', url: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${skill} full course`)}` }] };
 }
 
 /** Used to check the links and that each belongs to a skill we know. */
-export const LEARNING = { BY_SKILL, BY_FIELD };
+export const LEARNING = { BY_SKILL, BY_FIELD, MORE };

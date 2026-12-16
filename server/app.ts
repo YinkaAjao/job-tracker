@@ -2,10 +2,10 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { z } from 'zod';
-import { KINDS, SAMPLES, STAGES, type Application, type User } from '../shared/types.ts';
+import { KINDS, STAGES, type Application, type User } from '../shared/types.ts';
 import { checkPassword, currentUser, endSession, hashPassword, requireUser, startSession } from './auth.ts';
 import type { Db } from './db.ts';
-import { createDemoUser } from './demo.ts';
+import { googleRoutes, type GoogleConfig } from './google.ts';
 import { jobRoutes } from './jobs.ts';
 
 const credentials = z.object({
@@ -42,7 +42,7 @@ const SELECT = `select a.id, a.company, a.role, a.kind, a.location, a.link, a.no
   (select e.stage from stage_events e where e.application_id = a.id and e.stage not in ('rejected', 'no_reply') order by e.id desc limit 1) as "lastActiveStage"
   from applications a`;
 
-export function createApp(db: Db, { secure = false, authLimit = 20, refreshJobs = () => {} }: { secure?: boolean; authLimit?: number; refreshJobs?: () => void } = {}) {
+export function createApp(db: Db, { secure = false, authLimit = 20, refreshJobs = () => {}, google, fetcher }: { google?: GoogleConfig; fetcher?: typeof fetch; secure?: boolean; authLimit?: number; refreshJobs?: () => void } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (secure) app.set('trust proxy', 1);
@@ -57,7 +57,8 @@ export function createApp(db: Db, { secure = false, authLimit = 20, refreshJobs 
 
   app.get('/api/health', async (_req, res) => { await db.query('select 1'); res.json({ ok: true }); });
 
-  app.get('/api/me', async (req, res) => { res.json({ user: await currentUser(db, req) }); });
+  app.get('/api/me', async (req, res) => { res.json({ user: await currentUser(db, req), google: Boolean(google) }); });
+  if (google) app.use('/api/auth/google', googleRoutes(db, google, { secure, limit, fetcher }));
 
   app.post('/api/signup', limit, async (req, res) => {
     const { email, password } = credentials.parse(req.body);
@@ -65,7 +66,7 @@ export function createApp(db: Db, { secure = false, authLimit = 20, refreshJobs 
       'insert into users (email, password_hash) values ($1, $2) on conflict (email) do nothing returning id', [email, await hashPassword(password)]);
     if (!user) { res.status(409).json({ error: 'That email already has an account. Sign in instead.' }); return; }
     await startSession(db, res, user.id, secure);
-    res.status(201).json({ user: { id: user.id, email, isDemo: false } satisfies User });
+    res.status(201).json({ user: { id: user.id, email } satisfies User });
   });
 
   // Checked when the email is unknown, so both cases take the same time.
@@ -76,15 +77,7 @@ export function createApp(db: Db, { secure = false, authLimit = 20, refreshJobs 
     const matches = await checkPassword(password, user?.password_hash ?? (await decoy));
     if (!user || !matches) { res.status(401).json({ error: 'Email or password is incorrect.' }); return; }
     await startSession(db, res, user.id, secure);
-    res.json({ user: { id: user.id, email, isDemo: false } satisfies User });
-  });
-
-  app.post('/api/demo', limit, async (req, res) => {
-    const { sample } = z.object({ sample: z.enum(SAMPLES).default('software') }).default({ sample: 'software' }).parse(req.body);
-    const id = await createDemoUser(db, sample);
-    refreshJobs();
-    await startSession(db, res, id, secure, 1);
-    res.status(201).json({ user: { id, email: null, isDemo: true } satisfies User });
+    res.json({ user: { id: user.id, email } satisfies User });
   });
 
   app.post('/api/logout', async (req, res) => { await endSession(db, req, res, secure); res.status(204).end(); });

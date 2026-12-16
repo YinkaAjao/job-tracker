@@ -8,7 +8,7 @@ export function inDays(days: number): string {
 export const today = () => inDays(0);
 
 export function shortDate(date: string): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(date.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }) });
 }
 
 export function dueLabel(date: string, now: string): string {

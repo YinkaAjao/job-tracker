@@ -1,40 +1,43 @@
-import { learn } from '../shared/learning.ts';
-import type { Matches } from '../shared/match.ts';
+import type { ReactNode } from 'react';
+import { effort, showIt } from '../shared/effort.ts';
+import type { Gap, Matches } from '../shared/match.ts';
+import { Icon } from './icons.tsx';
+import { Learn } from './Learn.tsx';
+import { SkillLogo } from './SkillLogo.tsx';
 
-export function Gaps({ data, onEdit }: { data: Matches; onEdit: () => void }) {
+const matches = (n: number) => `${n} more strong ${n === 1 ? 'match' : 'matches'}`;
+/** The most new strong matches for the time it takes, so a three-year qualification doesn't come first for a couple of jobs. */
+const payoff = (g: Gap) => (g.unlocks + g.jobs / 1000) / Math.sqrt(effort(g.skill).weeks);
+
+export function Gaps({ data, work, onEdit }: { data: Matches; work: ReactNode; onEdit: () => void }) {
   const { gaps, reachable, profile } = data;
-  if (!gaps.length || !profile) return <div className="empty"><h2>No gaps to show yet</h2><p>This fills in once there are jobs to compare with your skills.</p></div>;
-  const most = gaps[0]!.share || 1;
-  const best = [...gaps].sort((a, b) => b.unlocks - a.unlocks)[0]!;
+  const best = profile && [...gaps].sort((a, b) => payoff(b) - payoff(a))[0];
+  const others = gaps.filter((g) => g !== best), most = others[0]?.jobs || 1;
   return (
     <section className="gaps">
-      <div className="summary">
-        <div>
-          <h2>{best.unlocks > 0 ? `Learn ${best.skill} for ${best.unlocks} more strong ${best.unlocks === 1 ? 'match' : 'matches'}` : `${gaps[0]!.skill} is the skill you’re missing most often`}</h2>
-          <p>Based on {reachable} jobs you can apply for, at your level or one above. Each skill has somewhere to start learning it: many are free, but check the price first.</p>
-        </div>
-        <button className="quiet" onClick={onEdit}>Change skills or CV</button>
-      </div>
-      <table>
-        <thead><tr><th scope="col">Skill you’re missing</th><th scope="col">Jobs asking for it</th><th scope="col" className="num">New strong matches</th></tr></thead>
-        <tbody>{gaps.map((g) => (
-          <tr key={g.skill} title={`${g.skill}: ${g.jobs} of ${reachable} jobs`}>
-            <th scope="row">{g.skill}<Learn skill={g.skill} /></th>
-            <td><span className="bar"><span><i style={{ width: `${(g.share / most) * 100}%` }} /></span>{g.share}%</span></td>
-            <td className="num">{g.unlocks > 0 ? `+${g.unlocks}` : '0'}</td>
-          </tr>))}</tbody>
-      </table>
+      <div className="toolbar">{work}<button className="quiet" data-guide="edit-skills" onClick={onEdit}>Change skills or CV</button></div>
+      {!best ? <div className="empty"><h2>No gaps to show yet</h2><p>This fills in once there are jobs to compare with your skills.</p></div> : (
+        <>
+          <section className="next-skill" data-guide="next-skill" aria-labelledby="next-title">
+            <h2 id="next-title"><span className="tile"><SkillLogo skill={best.skill} size={32} /></span>Best skill to learn next: {best.skill}</h2>
+            <p>{best.jobs} {best.jobs === 1 ? 'job asks' : 'jobs ask'} for it. Time to learn: {effort(best.skill).label.toLowerCase()}.{best.unlocks > 0 && <> It could give you <b>{matches(best.unlocks)}</b>.</>}</p>
+            <p className="show-it"><Icon name="check" /><span><b>Then put it on your CV.</b> {showIt(best.skill)}</span></p>
+            <Learn skill={best.skill} />
+          </section>
+          <h2>Other skills employers want</h2>
+          <p className="basis">From {reachable} jobs at your level or one above. Times are our rough estimates for learning the basics at about 5 hours a week. Many courses are free, but check the price first.</p>
+          <ol>{others.map((g, i) => (
+            <li key={g.skill} data-guide={i === 0 ? 'other-skills' : undefined}>
+              <span className="tile"><SkillLogo skill={g.skill} size={28} /></span>
+              <div>
+                <h3>{g.skill}</h3>
+                <p>{effort(g.skill).label}{g.unlocks > 0 && <> · <b>{matches(g.unlocks)}</b></>}</p>
+                <p>On your CV: {showIt(g.skill)}</p>
+                <Learn skill={g.skill} />
+              </div>
+              <div className="asked"><span>{g.jobs} {g.jobs === 1 ? 'job asks' : 'jobs ask'} for it</span><i style={{ width: `${(g.jobs / most) * 100}%` }} /></div>
+            </li>))}</ol>
+        </>)}
     </section>
-  );
-}
-
-/** A place to start, then searches for anything newer. */
-function Learn({ skill }: { skill: string }) {
-  const { start, search } = learn(skill);
-  return (
-    <span className="learn">
-      {start.map(({ name, url }) => <a key={url} href={url} target="_blank" rel="noopener">{name}</a>)}
-      <span>{start.length ? 'More on' : 'Find a course on'} {search.map(({ name, url }, i) => <span key={url}>{i > 0 && ' or '}<a href={url} target="_blank" rel="noopener" aria-label={`${name}: ${skill}`}>{name}</a></span>)}</span>
-    </span>
   );
 }

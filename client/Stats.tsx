@@ -14,12 +14,12 @@ export function Stats({ apps }: { apps: Application[] }) {
       <section>
         <h2>{s.replyRate}% of applications got a reply</h2>
         <p>{s.interviewRate}% led to an interview. {s.waiting === 0 ? 'None are waiting for a reply.' : `${s.waiting} ${s.waiting === 1 ? 'is' : 'are'} still waiting for a reply.`}</p>
-        <dl className="funnel">{funnel.map(([label, n]) => (
+        <dl className="funnel" data-guide="funnel">{funnel.map(([label, n]) => (
           <div key={label} className={label.toLowerCase()}><dt>{label}</dt><dd><i style={{ width: `${(n / s.applied) * 100}%` }} /><b>{n}</b></dd></div>))}</dl>
       </section>
       <section>
         <h2>Applications sent each week</h2>
-        <ol className="weeks">{weeks.map((w) => (
+        <ol className="weeks" data-guide="weeks">{weeks.map((w) => (
           <li key={w.week}><b>{w.count}</b><i style={{ height: `${(w.count / most) * 100}%` }} /><span>{shortDate(w.week)}</span></li>))}</ol>
       </section>
     </div>

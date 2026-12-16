@@ -36,7 +36,5 @@ export interface Application {
 export type ApplicationInput = Omit<Application, 'id' | 'lastActiveStage' | 'createdAt' | 'jobId'>;
 
 /** The made-up people whose CVs visitors can try. */
-export const SAMPLES = ['software', 'finance', 'marketing'] as const;
-export type Sample = (typeof SAMPLES)[number];
 
-export interface User { id: string; email: string | null; isDemo: boolean }
+export interface User { id: string; email: string }

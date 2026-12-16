@@ -28,9 +28,9 @@ const readToken = (req: Request) =>
 
 const cookieOptions = (secure: boolean) => ({ httpOnly: true, sameSite: 'lax' as const, secure, path: '/' });
 
-export async function startSession(db: Db, res: Response, userId: string, secure: boolean, days = 30) {
+export async function startSession(db: Db, res: Response, userId: string, secure: boolean) {
   const token = randomBytes(32).toString('base64url');
-  const expires = new Date(Date.now() + days * DAY);
+  const expires = new Date(Date.now() + 30 * DAY);
   await db.query('delete from sessions where expires_at < now()');
   await db.query('insert into sessions (token_hash, user_id, expires_at) values ($1, $2, $3)', [hashToken(token), userId, expires.toISOString()]);
   res.cookie(COOKIE, token, { ...cookieOptions(secure), expires });
@@ -46,7 +46,7 @@ export async function currentUser(db: Db, req: Request): Promise<User | null> {
   const token = readToken(req);
   if (!token) return null;
   const [user] = await db.query<User>(
-    `select u.id, u.email, u.is_demo as "isDemo" from sessions s join users u on u.id = s.user_id
+    `select u.id, u.email from sessions s join users u on u.id = s.user_id
      where s.token_hash = $1 and s.expires_at > now()`, [hashToken(token)]);
   return user ?? null;
 }

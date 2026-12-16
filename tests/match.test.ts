@@ -1,7 +1,9 @@
+import { applySteps, findElsewhere } from '../shared/apply.ts';
+import { effort, NAMED, showIt } from '../shared/effort.ts';
 import { describe, expect, it } from 'vitest';
 import { readField } from '../shared/fields.ts';
 import { learn, LEARNING } from '../shared/learning.ts';
-import { dedupe, rankJobs, score, skillGaps, type Job, type Profile } from '../shared/match.ts';
+import { dedupe, rankJobs, score, skillGaps, type Job, type Profile, variety } from '../shared/match.ts';
 import { readPasted } from '../shared/pasted.ts';
 import { access, readPlaces } from '../shared/places.ts';
 import { findSkills, readRequirements, SKILL_NAMES, suggestFields, withImplied } from '../shared/skills.ts';
@@ -114,12 +116,12 @@ describe('learning links', () => {
   it('offers something for every skill, over https', () => {
     for (const skill of SKILL_NAMES) {
       const { start, search } = learn(skill);
-      expect(search).toHaveLength(2);
+      expect(search).toHaveLength(4);
       for (const { url } of [...start, ...search]) expect(new URL(url).protocol).toBe('https:');
     }
     expect(learn('C++').search[0]!.url).toBe('https://www.coursera.org/search?query=C%2B%2B');
   });
-  it('only lists skills we know', () => { expect(Object.keys(LEARNING.BY_SKILL).filter((s) => !SKILL_NAMES.includes(s))).toEqual([]); });
+  it('only lists skills we know', () => { expect([...Object.keys(LEARNING.BY_SKILL), ...Object.keys(LEARNING.MORE)].filter((s) => !SKILL_NAMES.includes(s))).toEqual([]); });
 });
 
 describe('who can apply', () => {
@@ -147,4 +149,30 @@ describe('who can apply', () => {
     expect(kept.map((j) => j.id)).toEqual(['any']);
     expect(dedupe([job({ id: 'board' }), job({ id: 'employer', source: 'Fernway’s careers page' })], 'RW').map((j) => j.id)).toEqual(['employer']);
   });
+});
+
+describe('time to learn a skill', () => {
+  it('has a time and a CV tip for every skill, and names no unknown ones', () => {
+    for (const s of SKILL_NAMES) expect([effort(s).label, showIt(s)].every(Boolean), s).toBe(true);
+    expect(NAMED.filter((s) => !SKILL_NAMES.includes(s))).toEqual([]);
+    expect(NAMED.length).toBeGreaterThan(100);
+  });
+  it('knows a qualification takes longer than a tool', () => { expect(effort('CPA').weeks).toBeGreaterThan(effort('Excel').weeks); });
+});
+
+describe('applying', () => {
+  const at = (source: string) => ({ source, company: 'Fernway & Co', title: 'Clerk' });
+  it('explains each kind of site', () => {
+    expect(applySteps(at('Himalayas')).join(' ')).toMatch(/free Himalayas account.*Press Apply/);
+    expect(applySteps(at('Fernway & Co’s careers page')).join(' ')).toContain('straight to Fernway & Co');
+    expect(applySteps(at('Remote OK'))[0]).toContain('Remote OK');
+    expect(applySteps(at('Pasted'))).toEqual([]);
+  });
+  it('can look for the job elsewhere', () => { expect(new URL(findElsewhere(at('Himalayas'))).searchParams.get('q')).toBe('"Fernway & Co" Clerk careers apply'); });
+});
+
+it('shows a few jobs from each company and counts the rest', () => {
+  const list = [...'AAAAAB'].map((company, i) => ({ company, i }));
+  expect(variety(list, 10).map((j) => [j.company, j.more])).toEqual([['A', 0], ['A', 0], ['A', 2], ['B', 0]]);
+  expect(variety(list, 2)).toHaveLength(2);
 });

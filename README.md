@@ -4,27 +4,26 @@
 
 *Akazi* means "work" in Kinyarwanda. Upload your CV and see real, current jobs in any field, ranked by how well they fit, with the full advert, how to apply and the skills you're missing. Save the good ones to a board and track them from applied to offer.
 
-![Jobs ranked by match score, with the skills you have and the ones you're missing](docs/matches.png)
+![A list of jobs with match scores, next to one job's pay, steps to apply and matching skills](docs/matches.png)
 
-![One job's pay, type, level and location, with how to apply](docs/details.png)
-
-![Missing skills, how many jobs ask for each, and how many strong matches each would add](docs/skills-gap.png)
+![The best skill to learn next, how long it takes, what it adds and how to show it on a CV](docs/skills-gap.png)
 
 ![Board with applications by stage, follow-ups due and ones with no reply yet](docs/board.png)
 
 ## Features
 
-- **Ranked jobs** from four job boards and the careers pages of 16 employers hiring in Africa, refreshed every six hours and sorted into 16 kinds of work, from finance and marketing to healthcare and software
-- **Everything in one place:** pay, type, level, location, the full advert and what it says about applying. After you apply, one click adds it to your board
+- **Ranked jobs** from four job boards and the careers pages of 39 employers hiring in Africa or worldwide, refreshed every six hours and sorted into 16 kinds of work, from finance and marketing to healthcare and software
+- **Clear steps to apply:** what to expect on each job site, a link to look for the job on the company's own site, and one click to track it afterwards
 - **Only jobs you can apply for:** remote jobs that don't accept people in your country are left out unless you ask
 - **Warnings before you apply:** adverts that ask for money, want 3+ years of experience or have been listed for a long time
-- **Filters** for remote or on site, little or no experience, and adverts that show the pay
+- **No stale adverts:** anything posted over a year ago is left out, and you can show only the past day, week, month or three months
+- **Filters** for remote or on site, little or no experience, pay shown, and jobs on the employer's own site. Hidden jobs can be brought back
 - **Paste any advert** from a noticeboard, LinkedIn or a WhatsApp group: it reads the title, company, closing date and contact, and scores it. Only you can see it
-- **Skills gap:** which missing skills come up most, how many more strong matches each one would give you, and where to learn them
+- **Skills gap:** which missing skills come up most, how many more strong matches each one would give you, roughly how long it takes to learn, where to start, and how to show it on your CV
 - **Private CV reading:** PDF and Word files are read in the browser. Only the skill names are sent to the server
 - **Application board** with follow-up reminders, reply rate and interview rate
 - **No reply?** After two weeks of silence it drafts a follow-up message for you, then helps you close the application
-- One-click demo, no account needed
+- **Google sign-in** or email and password, and a short guide the first time you open each page
 
 ## How the score works
 
@@ -53,6 +52,8 @@ npm test
 
 The first run takes a minute or two to collect jobs. For production, set `DATABASE_URL` (see `.env.example`), then run `npm run build` and `npm start`.
 
+Google sign-in is optional, and its button stays hidden until it's set up. Create a web OAuth client in Google Cloud with the redirect address `https://your-site/api/auth/google/callback`, then set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and, outside Render, `APP_URL`.
+
 ## Design notes
 
 - **One job board failing doesn't stop the rest.** Each is read separately, at most once every six hours, with a wait after an error.
@@ -60,14 +61,16 @@ The first run takes a minute or two to collect jobs. For production, set `DATABA
 - **Saved jobs stay on the board,** and their adverts are kept, so you can still read them before an interview.
 - **Adverts are stored as plain text.** Only headings and lists are kept, so a job board can't put its own code on the page.
 - **Stage history is kept.** A closed application still counts towards the interview rate if it got that far.
+- **AI-training tasks are kept apart.** About a third of the adverts open to Rwanda were paid tasks such as checking a model's accounting answers, posted as "Accountant". They now have their own kind of work, so they don't crowd out real vacancies.
+- **Learning times are estimates.** They are our own rough bands for the basics at about five hours a week, in [`shared/effort.ts`](shared/effort.ts), and the page says so.
+- **Google sign-in closes a loophole.** Email sign-ups aren't verified, so someone could register with your address first. When you sign in with Google, the old password and sessions stop working.
 - **Security:** passwords are hashed with scrypt, session tokens are stored only as hashes, sign-in is rate limited, every query is limited to the signed-in user, and advert links must be http or https.
 - **The same SQL runs everywhere:** tests use an in-memory Postgres instead of mocks. Job boards are faked in tests, so they never touch the network.
-
 - **Warnings are tuned on real adverts.** An early version read "prior AI experience is not required" as a beginner's job. The rules were corrected against about 1,900 real adverts, with none wrongly flagged for asking for money.
 
 ## Job sources
 
-[Himalayas](https://himalayas.app), [Jobicy](https://jobicy.com), [Remote OK](https://remoteok.com) and [Arbeitnow](https://www.arbeitnow.com), through their public APIs, plus employers' own vacancies through the public Greenhouse and Ashby feeds (listed in [`server/employers.ts`](server/employers.ts)). Every job links back to its source.
+[Himalayas](https://himalayas.app), [Jobicy](https://jobicy.com), [Remote OK](https://remoteok.com) and [Arbeitnow](https://www.arbeitnow.com), through their public APIs, plus employers' own vacancies through the public Greenhouse, Ashby and Lever feeds (listed in [`server/employers.ts`](server/employers.ts)). Every job links back to its source. Skill logos are from [Simple Icons](https://simpleicons.org) (CC0) and other icons from [Lucide](https://lucide.dev) (ISC).
 
 ## Next
 

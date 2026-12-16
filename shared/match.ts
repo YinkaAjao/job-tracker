@@ -1,3 +1,4 @@
+import { isDirect } from './apply.ts';
 import type { Warning } from './checks.ts';
 import type { Field } from './fields.ts';
 import { access, type Access, type Places } from './places.ts';
@@ -30,7 +31,6 @@ export interface Match extends Omit<Job, 'places' | 'skills' | 'choices'> { scor
 
 /** Adverts from an employer's own site, where you apply directly. */
 export const careersPage = (company: string) => `${company}’s careers page`;
-const direct = (job: Pick<Job, 'source'>) => job.source.endsWith('careers page');
 
 /** The source of adverts people paste in themselves. */
 export const PASTED = 'Pasted';
@@ -46,6 +46,8 @@ export interface Listed extends Match {
   salary: string;
   summary: string;
   closesAt: string | null;
+  /** On the last job shown from a company: how many more it has further down. */
+  more: number;
   /** Reasons to think twice before applying. */
   warnings: Warning[];
 }
@@ -63,6 +65,8 @@ export interface JobDetails extends Listed {
 
 export interface Gap { skill: string; jobs: number; share: number; unlocks: number }
 
+export interface HiddenJob { id: string; title: string; company: string }
+
 /** What the jobs page shows. */
 export interface Matches {
   profile: Profile | null;
@@ -75,6 +79,8 @@ export interface Matches {
   gaps: Gap[];
   /** Still collecting jobs for this country for the first time. */
   collecting: boolean;
+  /** Jobs this person has hidden that are still open. */
+  hidden: number;
   checkedAt: string | null;
 }
 
@@ -121,7 +127,7 @@ export function score(job: Asks, known: Set<string>, level: Level): number {
 
 /** The same job often appears on several boards. Keep the copy that's clearest about who can apply, or else the employer's own. */
 export function dedupe(jobs: Job[], country: string): Job[] {
-  const rank = (job: Job) => ({ open: 0, unstated: 2, closed: 4 })[access(job, country)] + (direct(job) ? 0 : 1);
+  const rank = (job: Job) => ({ open: 0, unstated: 2, closed: 4 })[access(job, country)] + (isDirect(job) ? 0 : 1);
   const best = new Map<string, Job>();
   for (const job of jobs) {
     const title = job.title.toLowerCase().replace(/\b(?:remote|contract|global|worldwide|full[ -]?time)\b/g, '');
@@ -144,7 +150,20 @@ export function rankJobs(jobs: Job[], profile: Profile): Match[] {
       have: [...new Set(asks.flatMap((anyOf) => anyOf.filter((s) => known.has(s))))],
       missing: asks.filter((anyOf) => !anyOf.some((s) => known.has(s))).map((anyOf) => EITHER.format(anyOf)),
     };
-  }).sort((a, b) => b.score - a.score || b.postedAt.localeCompare(a.postedAt));
+  }).sort((a, b) => b.score - a.score || Number(isDirect(b)) - Number(isDirect(a)) || b.postedAt.localeCompare(a.postedAt));
+}
+
+/** Takes the best jobs, but only a few from each company, so one that posts a lot doesn't fill the page. */
+export function variety<T extends Pick<Job, 'company'>>(ranked: T[], most: number, each = 3): (T & { more: number })[] {
+  const total = new Map<string, number>(), taken = new Map<string, number>(), out: (T & { more: number })[] = [];
+  for (const { company } of ranked) total.set(company, (total.get(company) ?? 0) + 1);
+  for (const job of ranked) {
+    const n = (taken.get(job.company) ?? 0) + 1;
+    if (n > each || out.length >= most) continue;
+    taken.set(job.company, n);
+    out.push({ ...job, more: n === each ? total.get(job.company)! - each : 0 });
+  }
+  return out;
 }
 
 /** Jobs at your level or one step above: the ones worth learning for. */

@@ -108,12 +108,9 @@ describe('applications', () => {
   });
 });
 
-it('gives each demo visitor a separate sample account', async () => {
-  const [a, b] = [request.agent(app), request.agent(app)];
-  await a.post('/api/demo').expect(201);
-  await b.post('/api/demo').expect(201);
-  const list = (await a.get('/api/applications')).body.applications;
-  expect(list.length).toBeGreaterThan(5);
-  await a.delete(`/api/applications/${list[0].id}`).expect(204);
-  expect((await b.get('/api/applications')).body.applications).toHaveLength(list.length);
+it('has no way in without an account', async () => {
+  const agent = request.agent(app);
+  await agent.post('/api/demo').send({ sample: 'software' }).expect(401);
+  expect((await agent.get('/api/me')).body.user).toBeNull();
+  await agent.get('/api/applications').expect(401);
 });

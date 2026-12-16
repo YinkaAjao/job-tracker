@@ -11,3 +11,8 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
+      # Optional. Without these, "Continue with Google" is hidden.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

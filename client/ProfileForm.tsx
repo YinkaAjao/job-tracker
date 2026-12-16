@@ -4,6 +4,7 @@ import { LEVELS, type Level, type Profile } from '../shared/match.ts';
 import { COUNTRIES } from '../shared/places.ts';
 import { SKILL_FIELD, SKILL_NAMES, suggestFields } from '../shared/skills.ts';
 import { skillsFromCv } from './cv.ts';
+import { SkillLogo } from './SkillLogo.tsx';
 
 const LOOKING_FOR: Record<Level, string> = { entry: 'Internships and entry level', mid: 'Mid level', senior: 'Senior' };
 const byName = [...SKILL_NAMES].sort((a, b) => a.localeCompare(b));
@@ -37,7 +38,7 @@ export function ProfileForm({ profile, onSave, onCancel }: { profile: Profile | 
   return (
     <form className="profile" onSubmit={submit}>
       <h2>{profile ? 'Your skills' : 'Find jobs that fit you'}</h2>
-      <label className="upload" htmlFor="cv">
+      <label className="upload" data-guide="cv" htmlFor="cv">
         <b>{profile ? 'Read a new CV' : 'Choose your CV'}</b>
         <small>PDF or Word. It’s read on your device and never uploaded: only the skills are saved.</small>
         <input id="cv" type="file" accept=".pdf,.docx,.txt" onChange={(e) => void read(e.target.files?.[0])} />
@@ -45,14 +46,14 @@ export function ProfileForm({ profile, onSave, onCancel }: { profile: Profile | 
       <p role="status" className="found">{found}</p>
       <fieldset>
         <legend>Kinds of work</legend>
-        <div className="kinds">{FIELD_IDS.map((f) => (
+        <div className="kinds" data-guide="kinds">{FIELD_IDS.map((f) => (
           <label key={f} htmlFor={`field-${f}`}><input id={`field-${f}`} type="checkbox" checked={fields.includes(f)} onChange={(e) => setFields(e.target.checked ? [...fields, f] : fields.filter((x) => x !== f))} />{FIELDS[f]}</label>))}</div>
         <small>Leave them all empty to see every kind.</small>
       </fieldset>
       <fieldset>
         <legend>Skills</legend>
         {skills.length > 0 && <ul className="chips">{skills.map((s) => (
-          <li key={s}><button type="button" onClick={() => setSkills(skills.filter((x) => x !== s))} aria-label={`Remove ${s}`}>{s}<span aria-hidden="true">×</span></button></li>))}</ul>}
+          <li key={s}><button type="button" onClick={() => setSkills(skills.filter((x) => x !== s))} aria-label={`Remove ${s}`}><SkillLogo skill={s} size={16} />{s}<span aria-hidden="true">×</span></button></li>))}</ul>}
         <label htmlFor="add-skill">Add a skill
           <select id="add-skill" value="" onChange={(e) => setSkills([...skills, e.target.value])}>
             <option value="" disabled>Choose a skill</option>
