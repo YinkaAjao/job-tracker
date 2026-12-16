@@ -43,7 +43,7 @@ export function readLevel(title: string, stated = '', text = ''): Level | null {
 
 const iso = (date?: Date) => (date && !Number.isNaN(date.getTime()) ? date.toISOString() : null);
 
-function readType(title: string, stated: string): string {
+export function readType(title: string, stated: string): string {
   if (/\bintern(?:ship)?\b|werkstudent|working student/i.test(title) || /\bintern/i.test(stated)) return 'Internship';
   if (/contract|freelance/i.test(stated) || /\b(?:contract|contractor|freelance)\b/i.test(title)) return 'Contract';
   if (/part[ -]?time|teilzeit/i.test(stated)) return 'Part-time';
@@ -193,7 +193,7 @@ export function createRefresher(db: Db, { get = fetchJson, gap = 700 }: { get?: 
          on conflict (feed) do update set ok_at = coalesce(excluded.ok_at, feed_runs.ok_at), tried_at = now(), error = excluded.error`, [key, error]);
     }
     // Adverts saved to someone's board are kept, so they can still read them before an interview.
-    await db.query(`delete from jobs j where (expires_at < now() or seen_at < now() - interval '7 days' or posted_at < now() - interval '90 days') and not exists (select 1 from applications a where a.job_id = j.id)`);
+    await db.query(`delete from jobs j where (expires_at < now() or (user_id is null and seen_at < now() - interval '7 days') or posted_at < now() - interval '90 days') and not exists (select 1 from applications a where a.job_id = j.id)`);
   }
 
   return () => (queue = queue.then(refresh).catch((e) => console.error('Jobs: refresh failed', e)));

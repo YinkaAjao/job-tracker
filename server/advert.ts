@@ -1,4 +1,5 @@
 /** Turns the HTML that job boards send into text that's safe to store and show. */
+import { unmark } from '../shared/pasted.ts';
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', bull: '•', hellip: '…' };
 const decode = (s: string) => s.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (all, hex?: string, dec?: string, name?: string) => {
@@ -36,6 +37,23 @@ export function readable(html: string): string {
   const text = lines.join('\n');
   if (text.length <= LONGEST) return text;
   return `${text.slice(0, text.lastIndexOf('\n', LONGEST))}\n(The rest is on the original advert.)`;
+}
+
+/** The same layout for an advert pasted as plain text. */
+export function readableText(text: string): string {
+  return unmark(text).replace(/\0/g, '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => /[\p{L}\p{N}]/u.test(l)).map((line) => {
+    const item = /^(?:[•*·▪●➢✓✔–-]|\d{1,2}[.)])\s+(.+)$/.exec(line)?.[1];
+    if (item) return `• ${item}`;
+    const heading = line.length < 70 && !/[.@]/.test(line) && (line.endsWith(':') || (line === line.toUpperCase() && /\p{Lu}{3}/u.test(line)));
+    return heading ? `# ${line.replace(/:$/, '')}` : line;
+  }).join('\n').slice(0, LONGEST);
+}
+
+/** Email addresses in the sentences about applying; with `anywhere`, in the whole advert. */
+export function applyEmails(description: string, anywhere: boolean): string[] {
+  const find = (text: string) => [...new Set(text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? [])].slice(0, 3);
+  const given = find(howToApply(description).join('\n'));
+  return given.length || !anywhere ? given : find(description);
 }
 
 const shorten = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, text.lastIndexOf(' ', max)).replace(/[,;:.\s]+$/, '')}…`);

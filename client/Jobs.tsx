@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FIELD_IDS, FIELDS, type Field } from '../shared/fields.ts';
-import { LEVEL_LABEL, STRONG, type Listed, type Matches, type Profile } from '../shared/match.ts';
+import { LEVEL_LABEL, PASTED, STRONG, type Listed, type Matches, type Profile } from '../shared/match.ts';
 import { countryName } from '../shared/places.ts';
 import { api } from './api.ts';
 import { shortDate, today } from './dates.ts';
 import { Details } from './Details.tsx';
 import { Gaps } from './Gaps.tsx';
+import { Paste } from './Paste.tsx';
 import { ProfileForm } from './ProfileForm.tsx';
 
 interface Props { view: 'jobs' | 'skills'; onSaved: () => void; onError: (e: unknown) => void }
@@ -19,6 +20,7 @@ export function Jobs({ view, onSaved, onError }: Props) {
   const [typed, setTyped] = useState('');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(false);
+  const [pasting, setPasting] = useState(false);
   const [open, setOpen] = useState<Listed>();
   const [gone, setGone] = useState<{ job: Listed; how: How }>();
   const latest = useRef(0);
@@ -76,7 +78,7 @@ export function Jobs({ view, onSaved, onError }: Props) {
           <h2>{data.strong > 0 ? `${data.strong} strong ${data.strong === 1 ? 'match' : 'matches'} for you` : 'No strong matches yet'}</h2>
           <p>{data.total} {data.total === 1 ? 'job' : 'jobs'} {elsewhere ? 'worldwide' : `you can apply for from ${home}`}, best fit first</p>
         </div>
-        <button className="quiet" onClick={() => setEditing(true)}>Change skills or CV</button>
+        <div className="actions"><button className="primary" onClick={() => setPasting(true)}>Paste a job advert</button><button className="quiet" onClick={() => setEditing(true)}>Change skills or CV</button></div>
       </section>
       {collecting}
       <div className="filters">
@@ -90,6 +92,7 @@ export function Jobs({ view, onSaved, onError }: Props) {
         : <ol className="jobs">{data.jobs.map((job) => <JobRow key={job.id} job={job} home={home} onOpen={() => setOpen(job)} onSave={() => void dismiss(job, 'saved')} onHide={() => void dismiss(job, 'hidden')} />)}</ol>}
       {data.total > data.jobs.length && data.jobs.length > 0 && <p className="more">Showing your best {data.jobs.length} of {data.total}. Search to narrow them down.</p>}
       <p className="more">Jobs from <a href="https://himalayas.app" target="_blank" rel="noopener">Himalayas</a>, <a href="https://jobicy.com" target="_blank" rel="noopener">Jobicy</a>, <a href="https://remoteok.com" target="_blank" rel="noopener">Remote OK</a> and <a href="https://www.arbeitnow.com" target="_blank" rel="noopener">Arbeitnow</a>.</p>
+      {pasting && <Paste onClose={() => setPasting(false)} onAdded={(job) => { setPasting(false); setOpen(job); void load(); }} />}
       {open && <Details key={open.id} id={open.id} onClose={() => setOpen(undefined)} onSave={(stage) => void dismiss(open, stage)} />}
     </>
   );
@@ -98,7 +101,8 @@ export function Jobs({ view, onSaved, onError }: Props) {
 const CHIPS = { have: 6, missing: 4 };
 
 function JobRow({ job, home, onOpen, onSave, onHide }: { job: Listed; home: string; onOpen: () => void; onSave: () => void; onHide: () => void }) {
-  const where = { open: job.remote ? `Remote, open to ${home}` : `On site in ${job.location}`, unstated: 'Remote. Check which countries they accept', closed: job.location ? `${job.remote ? 'Remote' : 'On site'}: ${job.location}` : 'Location not stated' }[job.access];
+  const pasted = job.source === PASTED;
+  const where = pasted ? job.location : { open: job.remote ? `Remote, open to ${home}` : `On site in ${job.location}`, unstated: 'Remote. Check which countries they accept', closed: job.location ? `${job.remote ? 'Remote' : 'On site'}: ${job.location}` : 'Location not stated' }[job.access];
   // Show some of both, so a long list of skills you have doesn't hide what's missing.
   const chips = [...job.have.slice(0, CHIPS.have).map((name) => ({ name, have: true })), ...job.missing.slice(0, CHIPS.missing).map((name) => ({ name, have: false }))];
   const rest = job.have.length + job.missing.length - chips.length;
@@ -114,7 +118,7 @@ function JobRow({ job, home, onOpen, onSave, onHide }: { job: Listed; home: stri
           {chips.map(({ name, have }) => <li key={name} className={have ? 'have' : undefined}>{have && <span aria-hidden="true">✓ </span>}<span className="sr">{have ? 'You have ' : 'Missing: '}</span>{name}</li>)}
           {rest > 0 && <li className="rest">and {rest} more</li>}
         </ul>
-        <small>Posted {shortDate(job.postedAt)} on {job.source}</small>
+        <small>{pasted ? `You pasted this on ${shortDate(job.postedAt)}. Only you can see it.` : `Posted ${shortDate(job.postedAt)} on ${job.source}`}</small>
       </div>
       <div className="do">
         <button className="primary" onClick={onOpen} aria-label={`Details and how to apply: ${job.title} at ${job.company}`}>View and apply</button>

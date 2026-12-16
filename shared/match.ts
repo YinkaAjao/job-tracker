@@ -22,6 +22,12 @@ export interface Job {
 
 export interface Match extends Omit<Job, 'places' | 'skills' | 'choices'> { score: number; have: string[]; missing: string[]; access: Access }
 
+/** The source of adverts people paste in themselves. */
+export const PASTED = 'Pasted';
+
+/** Can this person apply? If they pasted the advert themselves, we take it that they can. */
+export const reach = (job: Pick<Job, 'source' | 'places' | 'remote'>, country: string): Access => (job.source === PASTED ? 'open' : access(job, country));
+
 /** What a job card shows on top of the match itself. */
 export interface Listed extends Match {
   /** Full-time, Part-time, Contract or Internship; empty if not stated. */
@@ -37,6 +43,8 @@ export interface JobDetails extends Listed {
   description: string;
   /** What the advert itself says about applying. */
   howToApply: string[];
+  /** Addresses it gives for applications. */
+  emails: string[];
 }
 
 export interface Gap { skill: string; jobs: number; share: number; unlocks: number }
@@ -116,7 +124,7 @@ export function rankJobs(jobs: Job[], profile: Profile): Match[] {
     const { places, skills, choices, ...rest } = job;
     const asks = requirements(job);
     return {
-      ...rest, score: score(job, known, profile.level), access: access(job, profile.country),
+      ...rest, score: score(job, known, profile.level), access: reach(job, profile.country),
       have: [...new Set(asks.flatMap((anyOf) => anyOf.filter((s) => known.has(s))))],
       missing: asks.filter((anyOf) => !anyOf.some((s) => known.has(s))).map((anyOf) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(anyOf)),
     };

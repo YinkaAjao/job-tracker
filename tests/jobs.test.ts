@@ -135,6 +135,38 @@ describe('matches', () => {
   });
 });
 
+describe('pasted adverts', () => {
+  const advert = { title: 'Junior Accountant', company: 'Umoja Pay', location: 'Kigali, Rwanda', link: '', closesOn: '2099-01-31', text: 'WE ARE HIRING\nRequirements:\n- QuickBooks and bookkeeping\n- React is a bonus\nFor questions or to send documents: jobs@umoja.example <script>alert(1)</script>' };
+  it('scores one, shows it whatever kind of work it is, and finds the email', async () => {
+    const agent = await signedIn();
+    const { job } = (await agent.post('/api/jobs').send(advert).expect(201)).body;
+    expect(job).toMatchObject({ source: 'Pasted', field: 'finance', access: 'open', closesAt: '2099-01-31', emails: ['jobs@umoja.example'], have: ['React'] });
+    expect(job.description).toContain('# Requirements\n• QuickBooks and bookkeeping');
+    const ids = async (query = '') => (await agent.get(`/api/matches${query}`)).body.jobs.map((j: { id: string }) => j.id);
+    expect(await ids()).toContain(job.id);
+    expect(await ids('?field=finance')).toEqual([job.id]);
+    expect(await ids('?field=sales')).not.toContain(job.id);
+    await refresh();
+    await agent.post(`/api/jobs/${job.id}/save`).send({ stage: 'applied', appliedOn: '2026-12-16' }).expect(204);
+    expect((await agent.get('/api/applications')).body.applications[0]).toMatchObject({ role: 'Junior Accountant', stage: 'applied', link: '' });
+  });
+  it('is private to the person who pasted it', async () => {
+    const [me, other] = [await signedIn(), await signedIn()];
+    const { job } = (await me.post('/api/jobs').send(advert).expect(201)).body;
+    expect((await other.get('/api/matches?field=all&elsewhere=1')).body.jobs.map((j: { id: string }) => j.id)).not.toContain(job.id);
+    await other.get(`/api/jobs/${job.id}`).expect(404);
+    await other.post(`/api/jobs/${job.id}/save`).expect(404);
+    await other.post(`/api/jobs/${job.id}/hide`).expect(204);
+    expect(await db.query('select 1 from hidden_jobs where job_id = $1', [job.id])).toEqual([]);
+  });
+  it('rejects unsafe links, tiny adverts and people without a profile', async () => {
+    const agent = await signedIn();
+    await agent.post('/api/jobs').send({ ...advert, link: 'javascript:alert(1)' }).expect(400);
+    await agent.post('/api/jobs').send({ ...advert, text: 'Hiring' }).expect(400);
+    await (await signedIn(null)).post('/api/jobs').send(advert).expect(409);
+  });
+});
+
 describe('updating an older database', () => {
   it('reads the boards again, once, to fill in the adverts', { timeout: 30_000 }, async () => {
     const dir = await mkdtemp(join(tmpdir(), 'akazifit-'));

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LEVEL_LABEL, STRONG, type JobDetails } from '../shared/match.ts';
+import { LEVEL_LABEL, PASTED, STRONG, type JobDetails } from '../shared/match.ts';
 import { api } from './api.ts';
 import { shortDate } from './dates.ts';
 
@@ -15,6 +15,7 @@ export function Details({ id, onClose, onSave }: Props) {
   const [job, setJob] = useState<JobDetails>();
   const [error, setError] = useState('');
   const [opened, setOpened] = useState(false);
+  const pasted = job?.source === PASTED, contact = job?.url || job?.emails.length;
 
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
   useEffect(() => {
@@ -37,17 +38,19 @@ export function Details({ id, onClose, onSave }: Props) {
               <Fact name="Pay">{job.salary || 'Not stated'}</Fact>
               <Fact name="Type">{job.type || 'Not stated'}</Fact>
               <Fact name="Level">{job.level ? LEVEL_LABEL[job.level] : 'Not stated'}</Fact>
-              <Fact name="Where">{`${job.remote ? 'Remote' : 'On site'}${job.location ? `: ${job.location}` : ''}`}</Fact>
-              <Fact name="Open to you">{{ open: 'Yes, they accept people where you live', unstated: 'Not stated, so check first', closed: 'Not from where you live' }[job.access]}</Fact>
-              <Fact name="Posted">{shortDate(job.postedAt)}{job.closesAt && `, listed until ${shortDate(job.closesAt)}`}</Fact>
+              <Fact name="Where">{pasted && !job.location ? 'Not stated' : `${job.remote ? 'Remote' : 'On site'}${job.location ? `: ${job.location}` : ''}`}</Fact>
+              {!pasted && <Fact name="Open to you">{{ open: 'Yes, they accept people where you live', unstated: 'Not stated, so check first', closed: 'Not from where you live' }[job.access]}</Fact>}
+              {pasted ? <Fact name="Closes">{job.closesAt ? shortDate(job.closesAt) : 'Not stated'}</Fact> : <Fact name="Posted">{shortDate(job.postedAt)}{job.closesAt && `, listed until ${shortDate(job.closesAt)}`}</Fact>}
             </dl>
 
             <section className="apply" aria-labelledby="apply-title">
               <h3 id="apply-title">How to apply</h3>
               {job.howToApply.length > 0 && <><p>The advert says:</p><ul className="quotes">{job.howToApply.map((line) => <li key={line}>{line}</li>)}</ul></>}
-              <p>Applications go through the original advert on {job.source}. A real employer never asks you to pay to apply.</p>
+              <p>{!pasted && `Applications go through the original advert on ${job.source}. `}{pasted && !contact && 'We found no link or email in this advert, so check where you copied it from. '}A real employer never asks you to pay to apply.</p>
               <div className="actions">
-                <a className="button primary" href={job.url} target="_blank" rel="noopener" onClick={() => setOpened(true)}>Apply on {job.source}</a>
+                {job.url && <a className="button primary" href={job.url} target="_blank" rel="noopener" onClick={() => setOpened(true)}>{pasted ? 'Open the advert’s link' : `Apply on ${job.source}`}</a>}
+                {job.emails.map((email) => <a key={email} className="button primary" href={`mailto:${email}?subject=${encodeURIComponent(`Application: ${job.title}`)}`} onClick={() => setOpened(true)}>Email {email}</a>)}
+                {onSave && !opened && !contact && <button className="primary" onClick={() => onSave('applied')}>I’ve applied</button>}
                 {onSave && !opened && <button className="quiet" onClick={() => onSave('saved')}>Save for later</button>}
               </div>
               {onSave && opened && (
@@ -57,6 +60,7 @@ export function Details({ id, onClose, onSave }: Props) {
 
             <section>
               <h3>Your fit: {job.score}%{job.score >= STRONG && ', a strong match'}</h3>
+              {job.have.length + job.missing.length === 0 && <p>This advert names no skills we recognise, so it can’t be scored. Read it below to judge for yourself.</p>}
               {job.have.length > 0 && <><p>You have</p><ul className="skills">{job.have.map((s) => <li key={s} className="have">{s}</li>)}</ul></>}
               {job.missing.length > 0 && <><p>Also asked for</p><ul className="skills">{job.missing.map((s) => <li key={s}>{s}</li>)}</ul></>}
             </section>

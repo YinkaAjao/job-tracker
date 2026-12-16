@@ -86,6 +86,9 @@ alter table jobs add column if not exists type text not null default '';
 alter table jobs add column if not exists salary text not null default '';
 alter table jobs add column if not exists summary text not null default '';
 alter table jobs add column if not exists description text not null default '';
+-- Set on adverts someone pasted in: only they can see them.
+alter table jobs add column if not exists user_id uuid references users(id) on delete cascade;
+create index if not exists jobs_user on jobs(user_id) where user_id is not null;
 alter table profiles add column if not exists fields text[] not null default '{software,data}';
 alter table applications add column if not exists job_id uuid references jobs(id) on delete set null;
 create unique index if not exists applications_user_job on applications(user_id, job_id);

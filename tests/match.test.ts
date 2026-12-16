@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readField } from '../shared/fields.ts';
 import { dedupe, rankJobs, score, skillGaps, type Job, type Profile } from '../shared/match.ts';
+import { readPasted } from '../shared/pasted.ts';
 import { access, readPlaces } from '../shared/places.ts';
 import { findSkills, readRequirements, suggestFields, withImplied } from '../shared/skills.ts';
 
@@ -46,6 +47,18 @@ describe('every kind of work', () => {
     expect(readField('Physics Expert', [], 'Help train frontier AI models')).toBe('labelling');
     expect(readField('Legal Counsel', [], 'We train AI models')).toBe('legal');
   });
+});
+
+describe('reading a pasted advert', () => {
+  it('finds labelled details', () => {
+    expect(readPasted('*JOB VACANCY*\n*Position:* Junior Accountant\n*Company:* Umoja Pay Ltd\nLocation: Kigali, Rwanda\nDeadline: 30th December 2026\nApply: https://umoja.example/jobs.')).toEqual(
+      { title: 'Junior Accountant', company: 'Umoja Pay Ltd', location: 'Kigali, Rwanda', link: 'https://umoja.example/jobs', closesOn: '2026-12-30' });
+  });
+  it('finds them in ordinary sentences', () => {
+    expect(readPasted('Sales Officer at Baobab Foods\nWe work in Kigali. Apply before 05/01/2027.')).toMatchObject({ title: 'Sales Officer', company: 'Baobab Foods', location: 'Kigali, Rwanda', closesOn: '2027-01-05' });
+    expect(readPasted('We are hiring!\nLantern Clinic is looking for a Registered Nurse, full time.')).toMatchObject({ title: 'Registered Nurse', company: 'Lantern Clinic' });
+  });
+  it('leaves out what it cannot find', () => { expect(readPasted('')).toEqual({ title: '', company: '', location: '', link: '', closesOn: '' }); });
 });
 
 describe('either-or lists', () => {

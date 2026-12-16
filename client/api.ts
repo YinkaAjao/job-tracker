@@ -1,4 +1,5 @@
 import type { JobDetails, Matches, Profile } from '../shared/match.ts';
+import type { Pasted } from '../shared/pasted.ts';
 import type { Application, ApplicationInput, Sample, User } from '../shared/types.ts';
 
 export class ApiError extends Error {
@@ -35,6 +36,7 @@ export const api = {
   matches: ({ elsewhere, field, q }: { elsewhere: boolean; field: string; q: string }) => call<Matches>('GET', `/matches?${new URLSearchParams({ ...(elsewhere && { elsewhere: '1' }), ...(field && { field }), ...(q && { q: q.slice(0, 100) }) })}`),
   job: (id: string) => call<{ job: JobDetails }>('GET', `/jobs/${id}`).then((r) => r.job),
   saveProfile: (profile: Profile) => call<{ profile: Profile }>('PUT', '/profile', profile).then((r) => r.profile),
+  addJob: (advert: Pasted & { text: string }) => call<{ job: JobDetails }>('POST', '/jobs', advert).then((r) => r.job),
   saveJob: (id: string, stage: 'saved' | 'applied', appliedOn: string | null) => call<void>('POST', `/jobs/${id}/save`, { stage, appliedOn }),
   hideJob: (id: string) => call<void>('POST', `/jobs/${id}/hide`),
   unhideJob: (id: string) => call<void>('DELETE', `/jobs/${id}/hide`),
