@@ -25,7 +25,7 @@ export function Editor({ app, onSave, onDelete, onClose, onRead }: Props) {
     void run(() => onSave({
       company: get('company'), role: get('role'), kind: get('kind') as Kind, location: get('location'), link: get('link'), notes: get('notes'), stage,
       appliedOn: get('appliedOn') || (sent && !app?.appliedOn ? today() : null),
-      followUpOn: get('followUpOn') || null, followUpNote: get('followUpNote'),
+      followUpOn: get('followUpOn') || null, followUpNote: get('followUpNote'), followedUpOn: app?.followedUpOn ?? null,
     }));
   }
 

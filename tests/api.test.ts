@@ -79,6 +79,14 @@ describe('applications', () => {
     expect(await db.query('select stage from stage_events where application_id = $1', [id])).toHaveLength(3);
   });
 
+  it('closes an application nobody replied to, and remembers the follow-up', async () => {
+    const agent = await signedIn();
+    const { id } = (await agent.post('/api/applications').send({ company: 'A', role: 'B', stage: 'applied' })).body.application;
+    await agent.patch(`/api/applications/${id}`).send({ followedUpOn: '2026-12-16' }).expect(200);
+    const res = await agent.patch(`/api/applications/${id}`).send({ stage: 'no_reply' }).expect(200);
+    expect(res.body.application).toMatchObject({ stage: 'no_reply', lastActiveStage: 'applied', followedUpOn: '2026-12-16' });
+  });
+
   it("hides one user's applications from another", async () => {
     const [owner, other] = [await signedIn(), await signedIn()];
     const { id } = (await owner.post('/api/applications').send({ company: 'A', role: 'B' })).body.application;

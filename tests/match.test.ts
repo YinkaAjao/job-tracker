@@ -8,7 +8,7 @@ import { findSkills, readRequirements, SKILL_NAMES, suggestFields, withImplied }
 
 const job = (over: Partial<Job> = {}): Job => ({
   id: '1', source: 'Test', url: 'https://example.com', title: 'Software Engineer', company: 'Fernway', field: 'software', level: 'entry', kind: 'job', places: ['*'], location: 'Anywhere', remote: true,
-  skills: ['React', 'Node.js', 'SQL', 'Docker'], choices: [], postedAt: '2026-12-01', ...over,
+  skills: ['React', 'Node.js', 'SQL', 'Docker'], choices: [], postedAt: '2026-12-01', years: null, asksMoney: false, paid: false, ...over,
 });
 const me: Profile = { skills: ['React', 'Node.js', 'PostgreSQL'], country: 'RW', level: 'entry', fields: [] };
 

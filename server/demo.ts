@@ -9,9 +9,9 @@ const BOARD: { company: string; kind: string; location: string; stages: Stage[];
   { company: 'Umoja Pay', kind: 'job', location: 'Kigali', stages: ['saved', 'applied', 'interview'], applied: -19, followUp: [0, 'Send thank-you note'] },
   { company: 'Lantern Health', kind: 'internship', location: 'Remote', stages: ['applied'], applied: -9, followUp: [-1, 'Ask for an update'] },
   { company: 'Northgate Labs', kind: 'job', location: 'Nairobi', stages: ['applied', 'interview', 'offer'], applied: -33, followUp: [3, 'Reply to the offer'] },
-  { company: 'Baobab Logistics', kind: 'contract', location: 'Lagos', stages: ['applied'], applied: -4 },
+  { company: 'Baobab Logistics', kind: 'contract', location: 'Lagos', stages: ['applied'], applied: -17 },
   { company: 'Fernway', kind: 'job', location: 'Remote', stages: ['applied', 'interview', 'rejected'], applied: -40 },
-  { company: 'Quillstack', kind: 'job', location: 'Remote', stages: ['applied', 'rejected'], applied: -26 },
+  { company: 'Quillstack', kind: 'job', location: 'Remote', stages: ['applied', 'no_reply'], applied: -44 },
   { company: 'Tidepool Energy', kind: 'internship', location: 'Kigali', stages: ['saved'], followUp: [5, 'Applications close'] },
   { company: 'Marula Group', kind: 'job', location: 'Cape Town', stages: ['saved'] },
 ];

@@ -24,6 +24,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+/** What to show on the jobs page. Empty strings and false mean no limit. */
+export interface Filters { elsewhere: boolean; field: string; where: string; paid: boolean; starter: boolean; q: string }
+
 export const api = {
   me: () => call<{ user: User | null }>('GET', '/me').then((r) => r.user),
   signup: (email: string, password: string) => call<{ user: User }>('POST', '/signup', { email, password }).then((r) => r.user),
@@ -33,7 +36,7 @@ export const api = {
   list: () => call<{ applications: Application[] }>('GET', '/applications').then((r) => r.applications),
   create: (input: ApplicationInput) => call<{ application: Application }>('POST', '/applications', input).then((r) => r.application),
   update: (id: string, patch: Partial<ApplicationInput>) => call<{ application: Application }>('PATCH', `/applications/${id}`, patch).then((r) => r.application),
-  matches: ({ elsewhere, field, q }: { elsewhere: boolean; field: string; q: string }) => call<Matches>('GET', `/matches?${new URLSearchParams({ ...(elsewhere && { elsewhere: '1' }), ...(field && { field }), ...(q && { q: q.slice(0, 100) }) })}`),
+  matches: ({ elsewhere, field, where, paid, starter, q }: Filters) => call<Matches>('GET', `/matches?${new URLSearchParams({ ...(elsewhere && { elsewhere: '1' }), ...(field && { field }), ...(where && { where }), ...(paid && { paid: '1' }), ...(starter && { starter: '1' }), ...(q && { q: q.slice(0, 100) }) })}`),
   job: (id: string) => call<{ job: JobDetails }>('GET', `/jobs/${id}`).then((r) => r.job),
   saveProfile: (profile: Profile) => call<{ profile: Profile }>('PUT', '/profile', profile).then((r) => r.profile),
   addJob: (advert: Pasted & { text: string }) => call<{ job: JobDetails }>('POST', '/jobs', advert).then((r) => r.job),

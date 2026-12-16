@@ -1,3 +1,4 @@
+import type { Warning } from './checks.ts';
 import type { Field } from './fields.ts';
 import { access, type Access, type Places } from './places.ts';
 import { isGeneral, SKILL_FIELD, withImplied } from './skills.ts';
@@ -18,6 +19,11 @@ export interface Profile {
 export interface Job {
   id: string; source: string; url: string; title: string; company: string; field: Field; level: Level | null; kind: Kind;
   places: Places; location: string; remote: boolean; skills: string[]; choices: string[][]; postedAt: string;
+  /** Years of experience asked for, if stated. */
+  years: number | null;
+  asksMoney: boolean;
+  /** Whether the advert says what it pays. */
+  paid: boolean;
 }
 
 export interface Match extends Omit<Job, 'places' | 'skills' | 'choices'> { score: number; have: string[]; missing: string[]; access: Access }
@@ -40,6 +46,8 @@ export interface Listed extends Match {
   salary: string;
   summary: string;
   closesAt: string | null;
+  /** Reasons to think twice before applying. */
+  warnings: Warning[];
 }
 
 export interface JobDetails extends Listed {
@@ -49,6 +57,8 @@ export interface JobDetails extends Listed {
   howToApply: string[];
   /** Addresses it gives for applications. */
   emails: string[];
+  /** The sentence asking for money, if there is one. */
+  moneyRequest: string | null;
 }
 
 export interface Gap { skill: string; jobs: number; share: number; unlocks: number }

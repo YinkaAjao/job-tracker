@@ -27,7 +27,7 @@ create table if not exists applications (
   location text not null default '',
   link text not null default '',
   notes text not null default '',
-  stage text not null default 'saved' check (stage in ('saved','applied','interview','offer','rejected')),
+  stage text not null default 'saved',
   applied_on date,
   follow_up_on date,
   follow_up_note text not null default '',
@@ -80,16 +80,26 @@ create table if not exists feed_runs (
 do $$ begin
   -- Jobs stored before adverts were kept have no description, so read every board again.
   if not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'jobs' and column_name = 'description') then delete from feed_runs; end if;
+  -- Likewise for the checks on each advert, but the jobs already stored can be shown meanwhile.
+  if not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'jobs' and column_name = 'asks_money') then update feed_runs set ok_at = null, error = null; end if;
+  -- Older databases don't allow "no_reply".
+  alter table applications drop constraint if exists applications_stage_check;
+  if not exists (select 1 from pg_constraint where conname = 'applications_stage_known' and conrelid = 'applications'::regclass) then
+    alter table applications add constraint applications_stage_known check (stage in ('saved','applied','interview','offer','rejected','no_reply'));
+  end if;
 end $$;
 alter table jobs add column if not exists field text not null default 'software';
 alter table jobs add column if not exists type text not null default '';
 alter table jobs add column if not exists salary text not null default '';
 alter table jobs add column if not exists summary text not null default '';
 alter table jobs add column if not exists description text not null default '';
+alter table jobs add column if not exists years smallint;
+alter table jobs add column if not exists asks_money boolean not null default false;
 -- Set on adverts someone pasted in: only they can see them.
 alter table jobs add column if not exists user_id uuid references users(id) on delete cascade;
 create index if not exists jobs_user on jobs(user_id) where user_id is not null;
 alter table profiles add column if not exists fields text[] not null default '{software,data}';
+alter table applications add column if not exists followed_up_on date;
 alter table applications add column if not exists job_id uuid references jobs(id) on delete set null;
 create unique index if not exists applications_user_job on applications(user_id, job_id);
 `;

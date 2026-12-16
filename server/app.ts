@@ -27,18 +27,19 @@ const fields = z.object({
   appliedOn: date,
   followUpOn: date,
   followUpNote: text(300),
+  followedUpOn: date,
 });
 const createBody = fields.partial().required({ company: true, role: true });
 const patchBody = fields.partial();
 
 const COLUMN = {
   company: 'company', role: 'role', kind: 'kind', location: 'location', link: 'link', notes: 'notes',
-  stage: 'stage', appliedOn: 'applied_on', followUpOn: 'follow_up_on', followUpNote: 'follow_up_note',
+  stage: 'stage', appliedOn: 'applied_on', followUpOn: 'follow_up_on', followUpNote: 'follow_up_note', followedUpOn: 'followed_up_on',
 } as const satisfies Record<keyof z.infer<typeof fields>, string>;
 
 const SELECT = `select a.id, a.company, a.role, a.kind, a.location, a.link, a.notes, a.stage,
-  a.applied_on::text as "appliedOn", a.follow_up_on::text as "followUpOn", a.follow_up_note as "followUpNote", a.created_at::text as "createdAt", a.job_id as "jobId",
-  (select e.stage from stage_events e where e.application_id = a.id and e.stage <> 'rejected' order by e.id desc limit 1) as "lastActiveStage"
+  a.applied_on::text as "appliedOn", a.follow_up_on::text as "followUpOn", a.follow_up_note as "followUpNote", a.followed_up_on::text as "followedUpOn", a.created_at::text as "createdAt", a.job_id as "jobId",
+  (select e.stage from stage_events e where e.application_id = a.id and e.stage not in ('rejected', 'no_reply') order by e.id desc limit 1) as "lastActiveStage"
   from applications a`;
 
 export function createApp(db: Db, { secure = false, authLimit = 20, refreshJobs = () => {} }: { secure?: boolean; authLimit?: number; refreshJobs?: () => void } = {}) {

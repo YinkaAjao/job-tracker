@@ -1,9 +1,12 @@
-export const STAGES = ['saved', 'applied', 'interview', 'offer', 'rejected'] as const;
+export const STAGES = ['saved', 'applied', 'interview', 'offer', 'rejected', 'no_reply'] as const;
 export type Stage = (typeof STAGES)[number];
 
 export const STAGE_LABEL: Record<Stage, string> = {
-  saved: 'Saved', applied: 'Applied', interview: 'Interview', offer: 'Offer', rejected: 'Rejected',
+  saved: 'Saved', applied: 'Applied', interview: 'Interview', offer: 'Offer', rejected: 'Rejected', no_reply: 'No reply',
 };
+
+/** Finished without an offer. */
+export const isClosed = (stage: Stage) => stage === 'rejected' || stage === 'no_reply';
 
 export const KINDS = ['job', 'internship', 'contract'] as const;
 export type Kind = (typeof KINDS)[number];
@@ -21,7 +24,9 @@ export interface Application {
   appliedOn: string | null;
   followUpOn: string | null;
   followUpNote: string;
-  /** The last stage reached that wasn't "rejected". Shows how far a rejected application got. */
+  /** When they last chased this application. */
+  followedUpOn: string | null;
+  /** The last stage reached before it was closed. Shows how far a closed application got. */
   lastActiveStage: Stage | null;
   createdAt: string;
   /** Set when it was saved from Find jobs and we still have the advert. */

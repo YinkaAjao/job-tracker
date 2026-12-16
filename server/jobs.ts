@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express';
 import { z } from 'zod';
+import { isStarter, moneyRequest, warnings, yearsAsked } from '../shared/checks.ts';
 import { FIELD_IDS, readField } from '../shared/fields.ts';
 import { dedupe, LEVELS, PASTED, rankJobs, reach, skillGaps, STRONG, withinReach, type Job, type JobDetails, type Listed, type Matches, type Profile } from '../shared/match.ts';
 import { isRemote } from '../shared/pasted.ts';
@@ -24,6 +25,11 @@ const matchesQuery = z.object({
   elsewhere: z.literal('1').optional(),
   /** One kind of work, or `all`, instead of the ones in the profile. */
   field: z.enum(['all', ...FIELD_IDS]).optional(),
+  where: z.enum(['remote', 'onsite']).optional(),
+  /** Only adverts that say what they pay. */
+  paid: z.literal('1').optional(),
+  /** Only jobs asking for little or no experience. */
+  starter: z.literal('1').optional(),
   q: z.string().trim().max(100).toLowerCase().default(''),
 });
 const saveBody = z.object({ stage: z.enum(['saved', 'applied']).default('saved'), appliedOn: z.iso.date().nullable().default(null) }).default({ stage: 'saved', appliedOn: null });
@@ -38,8 +44,9 @@ const pastedBody = z.object({
   closesOn: z.union([z.literal(''), z.iso.date('Enter a valid closing date.')]).default(''),
 });
 const MOST_PASTED = 200;
+const utcToday = () => new Date().toISOString().slice(0, 10);
 
-const JOB = `j.id, j.source, j.url, j.title, j.company, j.field, j.level, j.kind, j.places, j.location, j.remote, j.skills, j.choices, to_char(j.posted_at at time zone 'utc', 'YYYY-MM-DD') as "postedAt"`;
+const JOB = `j.id, j.source, j.url, j.title, j.company, j.field, j.level, j.kind, j.places, j.location, j.remote, j.skills, j.choices, j.years, j.asks_money as "asksMoney", j.salary <> '' as paid, to_char(j.posted_at at time zone 'utc', 'YYYY-MM-DD') as "postedAt"`;
 const EXTRA = `j.type, j.salary, j.summary, to_char((j.expires_at - case when j.user_id is null then interval '0' else interval '1 day' end) at time zone 'utc', 'YYYY-MM-DD') as "closesAt"`;
 /** Adverts someone pasted are private to them. */
 const VISIBLE = (user: string) => `(j.user_id is null or j.user_id = ${user})`;
@@ -56,7 +63,9 @@ export function jobRoutes(db: Db, refresh: () => void) {
     const profile = await getProfile(userId);
     if (!row || !profile) return null;
     const { type, salary, summary, closesAt, description, ...job } = row;
-    return { ...rankJobs([job], profile)[0]!, type, salary, summary, closesAt, description, howToApply: howToApply(description), emails: applyEmails(description, job.source === PASTED) };
+    const money = moneyRequest(description);
+    job.asksMoney = money !== null;
+    return { ...rankJobs([job], profile)[0]!, warnings: warnings(job, profile.level, utcToday()), moneyRequest: money, type, salary, summary, closesAt, description, howToApply: howToApply(description), emails: applyEmails(description, job.source === PASTED) };
   }
 
   api.param('id', (_req, res, next, id) => {
@@ -74,7 +83,7 @@ export function jobRoutes(db: Db, refresh: () => void) {
   });
 
   api.get('/matches', async (req, res) => {
-    const { elsewhere, field, q } = matchesQuery.parse(req.query);
+    const { elsewhere, field, where, paid, starter, q } = matchesQuery.parse(req.query);
     const profile = await getProfile(owner(res));
     if (!profile) { res.json({ profile, jobs: [], total: 0, reachable: 0, strong: 0, gaps: [], collecting: false, checkedAt: null } satisfies Matches); return; }
     const fields = field === 'all' ? [] : field ? [field] : profile.fields;
@@ -89,14 +98,15 @@ export function jobRoutes(db: Db, refresh: () => void) {
        and not exists (select 1 from applications a where a.job_id = j.id and a.user_id = $1)`, [owner(res), fields, elsewhere === '1', profile.country, field && field !== 'all' ? field : null]);
     const unique = [...all.filter((j) => j.source === PASTED), ...dedupe(all.filter((j) => j.source !== PASTED), profile.country)];
     const possible = unique.filter((job) => reach(job, profile.country) !== 'closed');
-    const ranked = rankJobs(elsewhere ? unique : possible, profile).filter((job) => !q || [job.title, job.company, job.location, ...job.have, ...job.missing].some((t) => t.toLowerCase().includes(q)));
+    const ranked = rankJobs(elsewhere ? unique : possible, profile).filter((job) => (!where || job.remote === (where === 'remote')) && (!paid || job.paid) && (!starter || isStarter(job)))
+      .filter((job) => !q || [job.title, job.company, job.location, ...job.have, ...job.missing].some((t) => t.toLowerCase().includes(q)));
     const reachable = withinReach(possible, profile.level);
     const top = ranked.slice(0, SHOWN);
     const extras = new Map((await db.query<Extra>(`select j.id, ${EXTRA} from jobs j where j.id = any($1)`, [top.map((j) => j.id)])).map((e) => [e.id, e]));
     const [runs] = await db.query<{ tried: boolean; checkedAt: string | null }>(
       'select count(*) filter (where feed = any($1)) = cardinality($1::text[]) as tried, max(ok_at)::text as "checkedAt" from feed_runs', [feedsFor(profile.country)]);
     res.json({
-      profile, jobs: top.flatMap((job) => { const extra = extras.get(job.id); return extra ? [{ ...job, ...extra }] : []; }), total: ranked.length, reachable: reachable.length, strong: ranked.filter((j) => j.score >= STRONG).length,
+      profile, jobs: top.flatMap((job) => { const extra = extras.get(job.id); return extra ? [{ ...job, ...extra, warnings: warnings(job, profile.level, utcToday()) }] : []; }), total: ranked.length, reachable: reachable.length, strong: ranked.filter((j) => j.score >= STRONG).length,
       gaps: q ? [] : skillGaps(reachable, profile), collecting: !runs!.tried, checkedAt: runs!.checkedAt,
     } satisfies Matches);
   });
@@ -114,10 +124,10 @@ export function jobRoutes(db: Db, refresh: () => void) {
     if (count >= MOST_PASTED) { res.status(409).json({ error: `You can keep ${MOST_PASTED} pasted adverts. Older ones are removed after 90 days.` }); return; }
     const description = readableText(b.text), { skills, choices } = readRequirements(`${b.title}\n${b.text}`), type = readType(b.title, b.text.slice(0, 1500));
     const [row] = await db.query<{ id: string }>(
-      `insert into jobs (user_id, source, source_id, url, title, company, field, type, summary, description, level, kind, places, location, remote, skills, choices, posted_at, expires_at)
-       values ($1, $2, gen_random_uuid()::text, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb, now(), ($17::date + 1)::timestamp at time zone 'utc') returning id`,
+      `insert into jobs (user_id, source, source_id, url, title, company, field, type, summary, description, level, kind, places, location, remote, skills, choices, posted_at, expires_at, years, asks_money)
+       values ($1, $2, gen_random_uuid()::text, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb, now(), ($17::date + 1)::timestamp at time zone 'utc', $18, $19) returning id`,
       [userId, PASTED, b.link, b.title, b.company, readField(b.title, [], b.text), type, summarise('', description), description, readLevel(b.title, '', b.text), type === 'Internship' ? 'internship' : type === 'Contract' ? 'contract' : 'job',
-        readPlaces(b.location), b.location, isRemote(b.title, b.location), skills, JSON.stringify(choices), b.closesOn || null]);
+        readPlaces(b.location), b.location, isRemote(b.title, b.location), skills, JSON.stringify(choices), b.closesOn || null, yearsAsked(b.text), moneyRequest(description) !== null]);
     res.status(201).json({ job: await details(row!.id, userId) });
   });
 

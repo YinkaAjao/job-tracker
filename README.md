@@ -10,17 +10,20 @@
 
 ![Missing skills, how many jobs ask for each, and how many strong matches each would add](docs/skills-gap.png)
 
-![Board with applications in five stages and a list of follow-ups due](docs/board.png)
+![Board with applications by stage, follow-ups due and ones with no reply yet](docs/board.png)
 
 ## Features
 
 - **Ranked jobs** from four job boards and the careers pages of 16 employers hiring in Africa, refreshed every six hours and sorted into 16 kinds of work, from finance and marketing to healthcare and software
 - **Everything in one place:** pay, type, level, location, the full advert and what it says about applying. After you apply, one click adds it to your board
 - **Only jobs you can apply for:** remote jobs that don't accept people in your country are left out unless you ask
+- **Warnings before you apply:** adverts that ask for money, want 3+ years of experience or have been listed for a long time
+- **Filters** for remote or on site, little or no experience, and adverts that show the pay
 - **Paste any advert** from a noticeboard, LinkedIn or a WhatsApp group: it reads the title, company, closing date and contact, and scores it. Only you can see it
 - **Skills gap:** which missing skills come up most, how many more strong matches each one would give you, and where to learn them
 - **Private CV reading:** PDF and Word files are read in the browser. Only the skill names are sent to the server
-- **Application board** with follow-up reminders and interview rate
+- **Application board** with follow-up reminders, reply rate and interview rate
+- **No reply?** After two weeks of silence it drafts a follow-up message for you, then helps you close the application
 - One-click demo, no account needed
 
 ## How the score works
@@ -56,9 +59,11 @@ The first run takes a minute or two to collect jobs. For production, set `DATABA
 - **The same job on several boards appears once,** keeping the copy that's clearest about who can apply.
 - **Saved jobs stay on the board,** and their adverts are kept, so you can still read them before an interview.
 - **Adverts are stored as plain text.** Only headings and lists are kept, so a job board can't put its own code on the page.
-- **Stage history is kept.** A rejected application still counts towards the interview rate if it got that far.
+- **Stage history is kept.** A closed application still counts towards the interview rate if it got that far.
 - **Security:** passwords are hashed with scrypt, session tokens are stored only as hashes, sign-in is rate limited, every query is limited to the signed-in user, and advert links must be http or https.
 - **The same SQL runs everywhere:** tests use an in-memory Postgres instead of mocks. Job boards are faked in tests, so they never touch the network.
+
+- **Warnings are tuned on real adverts.** An early version read "prior AI experience is not required" as a beginner's job. The rules were corrected against about 1,900 real adverts, with none wrongly flagged for asking for money.
 
 ## Job sources
 

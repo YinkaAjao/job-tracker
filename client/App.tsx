@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { dueFollowUps } from '../shared/stats.ts';
+import { dueFollowUps, goneQuiet } from '../shared/stats.ts';
 import type { Application, ApplicationInput, Stage, User } from '../shared/types.ts';
 import { api, ApiError } from './api.ts';
 import { Auth } from './Auth.tsx';
 import { Board } from './Board.tsx';
-import { dueLabel, today } from './dates.ts';
+import { dueLabel, inDays, today } from './dates.ts';
 import { Details } from './Details.tsx';
 import { Editor } from './Editor.tsx';
+import { FollowUp } from './FollowUp.tsx';
 import { Jobs } from './Jobs.tsx';
 import { Stats } from './Stats.tsx';
 
 const VIEWS = { jobs: 'Find jobs', board: 'My board', skills: 'Skills gap', stats: 'Progress' };
 type View = keyof typeof VIEWS;
+const SHOWN_QUIET = 4;
 
 export function App() {
   const [user, setUser] = useState<User | null>();
@@ -27,6 +29,7 @@ export function App() {
 function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: string) => void }) {
   const [apps, setApps] = useState<Application[]>();
   const [editing, setEditing] = useState<Application | 'new' | null>(null);
+  const [chasing, setChasing] = useState<Application | null>(null);
   const [reading, setReading] = useState<string>();
   const [search, setSearch] = useState('');
   const [view, setView] = useState<View>('jobs');
@@ -76,6 +79,7 @@ function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: st
     return (apps ?? []).filter((a) => !q || [a.company, a.role, a.location, a.notes].some((t) => t.toLowerCase().includes(q)));
   }, [apps, search]);
   const due = useMemo(() => dueFollowUps(apps ?? [], today()), [apps]);
+  const quiet = useMemo(() => goneQuiet(apps ?? [], today()), [apps]);
 
   return (
     <>
@@ -98,9 +102,25 @@ function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: st
                 <ul>{due.map((a) => (
                   <li key={a.id}>
                     <button className="due-item" onClick={() => setEditing(a)}><b>{a.followUpNote || 'Follow up'}</b><span>{a.company}, {dueLabel(a.followUpOn!, today())}</span></button>
-                    <button className="done" onClick={() => void update(a, { followUpOn: null, followUpNote: '' })} aria-label={`Done: ${a.followUpNote || 'follow up'} for ${a.company}`}>Done</button>
+                    <button className="done" onClick={() => void update(a, { followUpOn: null, followUpNote: '', ...(a.stage === 'applied' && { followedUpOn: today() }) })} aria-label={`Done: ${a.followUpNote || 'follow up'} for ${a.company}`}>Done</button>
                   </li>))}
                 </ul>
+              </section>
+            )}
+            {quiet.length > 0 && (
+              <section className="quiet-ones" aria-labelledby="quiet-title">
+                <h2 id="quiet-title">No reply yet</h2>
+                <ul>{quiet.slice(0, SHOWN_QUIET).map(({ app: a, days }) => (
+                  <li key={a.id}>
+                    <p><button className="title" onClick={() => setEditing(a)}>{a.role}</button><span>{a.company}. {a.followedUpOn ? 'You followed up' : 'You applied'} {days} days ago</span></p>
+                    <div className="actions">
+                      {a.followedUpOn ? <button className="quiet" onClick={() => void update(a, { followUpOn: inDays(7), followUpNote: 'Check for a reply' })} aria-label={`Wait another week for ${a.company}`}>Wait another week</button>
+                        : <button className="primary" onClick={() => setChasing(a)} aria-label={`Write a follow-up to ${a.company}`}>Write a follow-up</button>}
+                      <button className={a.followedUpOn ? 'primary' : 'quiet'} onClick={() => move(a, 'no_reply')} aria-label={`Mark ${a.role} at ${a.company} as no reply`}>Mark as no reply</button>
+                    </div>
+                  </li>))}
+                </ul>
+                {quiet.length > SHOWN_QUIET && <p>And {quiet.length - SHOWN_QUIET} more. These have waited longest.</p>}
               </section>
             )}
             <div className="tools">
@@ -115,6 +135,7 @@ function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: st
         )}
       </main>
       {editing && <Editor app={editing === 'new' ? null : editing} onSave={save} onDelete={remove} onClose={() => setEditing(null)} onRead={(jobId) => { setEditing(null); setReading(jobId); }} />}
+      {chasing && <FollowUp app={chasing} onClose={() => setChasing(null)} onSent={() => { void update(chasing, { followedUpOn: today() }); setChasing(null); }} />}
       {reading && <Details id={reading} onClose={() => setReading(undefined)} />}
     </>
   );

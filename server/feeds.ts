@@ -1,3 +1,4 @@
+import { moneyRequest, yearsAsked } from '../shared/checks.ts';
 import { readField } from '../shared/fields.ts';
 import { careersPage, type Job, type Level } from '../shared/match.ts';
 import { isRemote } from '../shared/pasted.ts';
@@ -15,7 +16,7 @@ export interface Raw {
   sourceId: string; url: string; title: string; company: string; html: string; postedAt: Date; expiresAt?: Date;
   location: string; places: Job['places']; remote: boolean; level?: string; type?: string; categories?: string[]; excerpt?: string; salary?: string;
 }
-type Listing = Omit<Job, 'id'> & { sourceId: string; expiresAt: string | null; type: string; salary: string; summary: string; description: string };
+type Listing = Omit<Job, 'id' | 'paid'> & { sourceId: string; expiresAt: string | null; type: string; salary: string; summary: string; description: string };
 // Feeds are outside our control, so their JSON is checked as it's read.
 type Get = (url: string) => Promise<any>;
 
@@ -36,13 +37,12 @@ export function readLevel(title: string, stated = '', text = ''): Level | null {
   if (/\b(?:senior|sr|staff(?! (?:accountant|nurse|writer|attorney))|principal|lead(?! gen)|head|director|architect|vp|chief(?! of staff)|cfo|cto|iii|iv)\b/i.test(title) || PEOPLE_MANAGER.test(title)) return 'senior';
   if (/\b(?:intern|internship|junior|jr|graduate|grad|entry|trainee|apprentice|working student|werkstudent)\b/i.test(title)) return 'entry';
   if (/\b(?:mid|middle|ii)\b/i.test(title)) return 'mid';
-  const found = /(\d{1,2})\s*(?:\+|(?:-|–|to)\s*\d{1,2}\s*\+?)?\s*years?['’]?\s+(?:of\s+)?(?:[\w-]+\s+){0,4}experience/i.exec(text)?.[1];
-  const years = found === undefined || Number(found) >= 20 ? undefined : Number(found);
-  if (years !== undefined && years >= 5) return 'senior';
+  const years = yearsAsked(text);
+  if (years !== null && years >= 5) return 'senior';
   if (/mid/i.test(stated)) return 'mid';
   if (/senior|director|executive|manager/i.test(stated)) return 'senior';
   if (/entry|junior|intern/i.test(stated)) return (years ?? 0) >= 3 ? 'mid' : 'entry';
-  return years === undefined ? null : years >= 2 ? 'mid' : 'entry';
+  return years === null ? null : years >= 2 ? 'mid' : 'entry';
 }
 
 const iso = (date?: Date) => (date && !Number.isNaN(date.getTime()) ? date.toISOString() : null);
@@ -66,6 +66,7 @@ export function toListing(source: string, raw: Raw): Listing | null {
   return {
     source, sourceId: raw.sourceId, url: raw.url, title: title.slice(0, 160), company: company.slice(0, 120), field: readField(title, raw.categories, text), level: readLevel(title, raw.level, text), kind,
     places: raw.places, location: raw.location.slice(0, 120), remote: raw.remote, skills, choices, postedAt, expiresAt: iso(raw.expiresAt),
+    years: yearsAsked(text), asksMoney: moneyRequest(text) !== null,
     type, salary: raw.salary ?? '', summary: summarise(raw.excerpt ? plainText(raw.excerpt) : '', description), description,
   };
 }
@@ -182,12 +183,12 @@ async function readAll(source: string, raws: Raw[]): Promise<Listing[]> {
 
 async function store(db: Db, listings: Listing[]) {
   await db.query(
-    `insert into jobs (source, source_id, url, title, company, field, type, salary, summary, description, level, kind, places, location, remote, skills, choices, posted_at, expires_at)
-     select "source", "sourceId", "url", "title", "company", "field", "type", "salary", "summary", "description", "level", "kind", "places", "location", "remote", "skills", "choices", "postedAt", "expiresAt"
+    `insert into jobs (source, source_id, url, title, company, field, type, salary, summary, description, level, kind, places, location, remote, skills, choices, posted_at, expires_at, years, asks_money)
+     select "source", "sourceId", "url", "title", "company", "field", "type", "salary", "summary", "description", "level", "kind", "places", "location", "remote", "skills", "choices", "postedAt", "expiresAt", "years", "asksMoney"
      from jsonb_to_recordset($1::jsonb) as x("source" text, "sourceId" text, "url" text, "title" text, "company" text, "field" text, "type" text, "salary" text, "summary" text, "description" text, "level" text, "kind" text, "places" text[], "location" text,
-       "remote" boolean, "skills" text[], "choices" jsonb, "postedAt" timestamptz, "expiresAt" timestamptz)
+       "remote" boolean, "skills" text[], "choices" jsonb, "postedAt" timestamptz, "expiresAt" timestamptz, "years" smallint, "asksMoney" boolean)
      on conflict (source, source_id) do update set url = excluded.url, title = excluded.title, company = excluded.company, field = excluded.field, type = excluded.type, salary = excluded.salary, summary = excluded.summary, description = excluded.description, level = excluded.level, kind = excluded.kind, places = excluded.places,
-       location = excluded.location, remote = excluded.remote, skills = excluded.skills, choices = excluded.choices, expires_at = excluded.expires_at, seen_at = now()`, [JSON.stringify(listings)]);
+       location = excluded.location, remote = excluded.remote, skills = excluded.skills, choices = excluded.choices, expires_at = excluded.expires_at, years = excluded.years, asks_money = excluded.asks_money, seen_at = now()`, [JSON.stringify(listings)]);
 }
 
 const fetchJson: Get = async (url) => {

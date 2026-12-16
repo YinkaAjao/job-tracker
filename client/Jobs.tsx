@@ -17,6 +17,10 @@ export function Jobs({ view, onSaved, onError }: Props) {
   const [data, setData] = useState<Matches>();
   const [elsewhere, setElsewhere] = useState(false);
   const [field, setField] = useState<Field | 'all' | ''>('');
+  const [where, setWhere] = useState<'' | 'remote' | 'onsite'>('');
+  const [paid, setPaid] = useState(false);
+  const [starter, setStarter] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [typed, setTyped] = useState('');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(false);
@@ -30,8 +34,8 @@ export function Jobs({ view, onSaved, onError }: Props) {
   const load = useCallback(async () => {
     const turn = ++latest.current;
     setLoading(true);
-    try { const next = await api.matches({ elsewhere, field, q: search }); if (turn === latest.current) setData(next); } catch (e) { if (turn === latest.current) onError(e); } finally { if (turn === latest.current) setLoading(false); }
-  }, [elsewhere, field, search, onError]);
+    try { const next = await api.matches({ elsewhere, field, where, paid, starter, q: search }); if (turn === latest.current) setData(next); } catch (e) { if (turn === latest.current) onError(e); } finally { if (turn === latest.current) setLoading(false); }
+  }, [elsewhere, field, where, paid, starter, search, onError]);
   useEffect(() => { void load(); }, [load]);
   // Searching is for the list of jobs; the skills gap covers them all.
   useEffect(() => { if (view === 'skills') { setTyped(''); setSearch(''); } }, [view]);
@@ -75,6 +79,8 @@ export function Jobs({ view, onSaved, onError }: Props) {
     </select>);
   if (view === 'skills') return <>{collecting}<div className="filters">{work}</div><Gaps data={data} onEdit={() => setEditing(true)} /></>;
 
+  const filtersOn = [where, starter, paid, elsewhere].filter(Boolean).length;
+
   return (
     <>
       <section className="summary">
@@ -88,11 +94,17 @@ export function Jobs({ view, onSaved, onError }: Props) {
       <div className="filters">
         <input type="search" aria-label="Search jobs" placeholder="Search job title, company, place or skill" value={typed} onChange={(e) => setTyped(e.target.value)} />
         {work}
+        <button className="quiet more-filters" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filters{filtersOn > 0 && ` (${filtersOn} on)`}</button>
+        <div className={showFilters ? 'extra open' : 'extra'}>
+        <select aria-label="Remote or on site" value={where} onChange={(e) => setWhere(e.target.value as typeof where)}><option value="">Remote and on site</option><option value="remote">Remote only</option><option value="onsite">On site only</option></select>
+        <label className="check" htmlFor="starter"><input id="starter" type="checkbox" checked={starter} onChange={(e) => setStarter(e.target.checked)} />Little or no experience</label>
+        <label className="check" htmlFor="paid"><input id="paid" type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />Shows the pay</label>
         <label className="check" htmlFor="elsewhere"><input id="elsewhere" type="checkbox" checked={elsewhere} onChange={(e) => setElsewhere(e.target.checked)} />Include jobs that don’t accept people in {home}</label>
+        </div>
       </div>
       <div role="status" className="toast">{gone && <p>{DONE[gone.how]}: {gone.job.title} {gone.how === 'hidden' && <button className="link" onClick={() => void undoHide(gone.job)}>Undo</button>}</p>}</div>
       {data.jobs.length === 0
-        ? <div className="empty"><h2>No jobs to show</h2><p>{data.collecting ? 'They’re on their way.' : search || field ? 'Try another search or kind of work.' : 'New jobs are collected every six hours.'}</p></div>
+        ? <div className="empty"><h2>No jobs to show</h2><p>{data.collecting ? 'They’re on their way.' : search || field || where || paid || starter ? 'Try another search, or turn off a filter.' : 'New jobs are collected every six hours.'}</p></div>
         : <ol className={loading ? 'jobs updating' : 'jobs'} aria-busy={loading}>{data.jobs.map((job) => <JobRow key={job.id} job={job} home={home} onOpen={() => setOpen(job)} onSave={() => void dismiss(job, 'saved')} onHide={() => void dismiss(job, 'hidden')} />)}</ol>}
       {data.total > data.jobs.length && data.jobs.length > 0 && <p className="more">Showing your best {data.jobs.length} of {data.total}. Search to narrow them down.</p>}
       <p className="more">Jobs from <a href="https://himalayas.app" target="_blank" rel="noopener">Himalayas</a>, <a href="https://jobicy.com" target="_blank" rel="noopener">Jobicy</a>, <a href="https://remoteok.com" target="_blank" rel="noopener">Remote OK</a>, <a href="https://www.arbeitnow.com" target="_blank" rel="noopener">Arbeitnow</a> and employers’ own careers pages.</p>
@@ -117,6 +129,7 @@ function JobRow({ job, home, onOpen, onSave, onHide }: { job: Listed; home: stri
         <h3><button className="title" onClick={onOpen}>{job.title}</button></h3>
         <p>{[job.company, job.type, job.level && LEVEL_LABEL[job.level], where].filter(Boolean).join(' · ')}</p>
         {job.salary && <p className="pay">{job.salary}</p>}
+        {job.warnings.length > 0 && <ul className="warnings" aria-label="Check first">{job.warnings.map((w) => <li key={w.kind} className={w.kind}>{w.text}</li>)}</ul>}
         {job.summary && <p className="blurb">{job.summary}</p>}
         <ul className="skills" aria-label="Skills in the advert">
           {chips.map(({ name, have }) => <li key={name} className={have ? 'have' : undefined}>{have && <span aria-hidden="true">✓ </span>}<span className="sr">{have ? 'You have ' : 'Missing: '}</span>{name}</li>)}

@@ -79,6 +79,10 @@ describe('matches', () => {
     expect(await titles('field=all&q=hubspot')).toEqual(['Sales Manager']);
     expect(await titles('field=all&q=kigali')).toEqual(['Warehouse Officer']);
     await agent.get('/api/matches?field=nonsense').expect(400);
+    await agent.get('/api/matches?where=moon').expect(400);
+    expect(await titles('field=all&where=onsite')).toEqual(['Warehouse Officer']);
+    expect(await titles('field=all&paid=1')).not.toContain('Warehouse Officer');
+    expect(await titles('field=all&starter=1')).toEqual(['Junior Web Developer', 'Software Engineer']);
   });
 
   it('gives the full advert, the pay and how to apply', async () => {
@@ -171,6 +175,13 @@ describe('pasted adverts', () => {
       expect((await agent.post('/api/jobs').send(advert).expect(201)).body.job.closesAt).toBe('2099-01-31');
     }
   });
+  it('warns about one that asks for money', async () => {
+    const agent = await signedIn();
+    const { job } = (await agent.post('/api/jobs').send({ ...advert, text: `${advert.text}\nApplicants must pay a registration fee of 5,000 RWF.` }).expect(201)).body;
+    expect(job.moneyRequest).toBe('Applicants must pay a registration fee of 5,000 RWF.');
+    const listed = (await agent.get('/api/matches')).body.jobs.find((j: { id: string }) => j.id === job.id);
+    expect(listed.warnings.map((w: { kind: string }) => w.kind)).toContain('money');
+  });
   it('is private to the person who pasted it', async () => {
     const [me, other] = [await signedIn(), await signedIn()];
     const { job } = (await me.post('/api/jobs').send(advert).expect(201)).body;
@@ -209,6 +220,24 @@ describe('updating an older database', () => {
     await old.close();
     await rm(dir, { recursive: true, force: true });
   });
+});
+
+it('lets an older database record no reply, and checks its adverts again without hiding them', { timeout: 30_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'akazifit-'));
+  let old = await openDb({ dir });
+  await old.query('alter table jobs drop column years, drop column asks_money');
+  await old.query('alter table applications drop column followed_up_on, drop constraint applications_stage_known');
+  await old.query("alter table applications add constraint applications_stage_check check (stage in ('saved','applied','interview','offer','rejected'))");
+  await old.query("insert into feed_runs (feed, ok_at) values ('jobicy', now())");
+  await old.query("insert into users (email) values ('old@example.com')");
+  await old.query("insert into applications (user_id, company, role, stage) select id, 'A', 'B', 'applied' from users");
+  await old.close();
+  old = await openDb({ dir });
+  expect(await old.query('select feed, ok_at from feed_runs')).toEqual([{ feed: 'jobicy', ok_at: null }]);
+  await old.query("update applications set stage = 'no_reply'");
+  await expect(old.query("update applications set stage = 'hired'")).rejects.toThrow();
+  await old.close();
+  await rm(dir, { recursive: true, force: true });
 });
 
 describe('reading adverts', () => {

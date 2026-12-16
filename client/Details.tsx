@@ -43,6 +43,13 @@ export function Details({ id, onClose, onSave }: Props) {
               {pasted ? <Fact name="Closes">{job.closesAt ? shortDate(job.closesAt) : 'Not stated'}</Fact> : <Fact name="Posted">{shortDate(job.postedAt)}{job.closesAt && `, listed until ${shortDate(job.closesAt)}`}</Fact>}
             </dl>
 
+            {job.warnings.length > 0 && (
+              <section className="think" aria-labelledby="think-title">
+                <h3 id="think-title">Before you apply</h3>
+                <ul className="warnings">{job.warnings.map((w) => <li key={w.kind} className={w.kind}>{w.text}</li>)}</ul>
+                {job.moneyRequest && <><blockquote>{job.moneyRequest}</blockquote><p>Don’t send money. Contact the employer through their own website to check the job is real.</p></>}
+              </section>)}
+
             <section className="apply" aria-labelledby="apply-title">
               <h3 id="apply-title">How to apply</h3>
               {job.howToApply.length > 0 && <><p>The advert says:</p><ul className="quotes">{job.howToApply.map((line) => <li key={line}>{line}</li>)}</ul></>}
