@@ -1,28 +1,50 @@
+import type { Field } from './fields.ts';
 import { access, type Access, type Places } from './places.ts';
-import { isGeneral, withImplied } from './skills.ts';
+import { isGeneral, SKILL_FIELD, withImplied } from './skills.ts';
 import type { Kind } from './types.ts';
 
-type Asks = Pick<Job, 'title' | 'skills' | 'choices' | 'level'>;
+type Asks = Pick<Job, 'title' | 'field' | 'skills' | 'choices' | 'level'>;
 
 export const LEVELS = ['entry', 'mid', 'senior'] as const;
 export type Level = (typeof LEVELS)[number];
 export const LEVEL_LABEL: Record<Level, string> = { entry: 'Entry level', mid: 'Mid level', senior: 'Senior' };
 
-export interface Profile { skills: string[]; country: string; level: Level }
+export interface Profile {
+  skills: string[]; country: string; level: Level;
+  /** The kinds of work to show. Empty means all of them. */
+  fields: Field[];
+}
 
 export interface Job {
-  id: string; source: string; url: string; title: string; company: string; level: Level | null; kind: Kind;
+  id: string; source: string; url: string; title: string; company: string; field: Field; level: Level | null; kind: Kind;
   places: Places; location: string; remote: boolean; skills: string[]; choices: string[][]; postedAt: string;
 }
 
 export interface Match extends Omit<Job, 'places' | 'skills' | 'choices'> { score: number; have: string[]; missing: string[]; access: Access }
+
+/** What a job card shows on top of the match itself. */
+export interface Listed extends Match {
+  /** Full-time, Part-time, Contract or Internship; empty if not stated. */
+  type: string;
+  /** Such as "$40,000–$55,000 a year"; empty if not stated. */
+  salary: string;
+  summary: string;
+  closesAt: string | null;
+}
+
+export interface JobDetails extends Listed {
+  /** Plain text: lines starting "# " are headings and "• " are list items. */
+  description: string;
+  /** What the advert itself says about applying. */
+  howToApply: string[];
+}
 
 export interface Gap { skill: string; jobs: number; share: number; unlocks: number }
 
 /** What the jobs page shows. */
 export interface Matches {
   profile: Profile | null;
-  jobs: Match[];
+  jobs: Listed[];
   /** How many jobs passed the filters, including any beyond the ones listed. */
   total: number;
   /** Jobs you can apply for at your level or one above: what the skill gaps are based on. */
@@ -44,9 +66,19 @@ const STRETCH = [1, 0.85, 0.45] as const;
 /** Every requirement is a list of skills where any one will do; most lists have just one. */
 const requirements = (job: Pick<Job, 'skills' | 'choices'>) => [...job.skills.map((s) => [s]), ...job.choices];
 
-function weigh(job: Pick<Job, 'title'>, skill: string) {
+/** Kinds of work that really do share skills. */
+const FAMILIES: Field[][] = [['software', 'data'], ['software', 'design'], ['data', 'finance'], ['design', 'marketing'], ['marketing', 'sales'], ['sales', 'support'], ['support', 'admin'], ['admin', 'finance'], ['admin', 'people'], ['admin', 'projects'], ['software', 'projects'], ['finance', 'legal'], ['education', 'labelling']];
+
+/** Languages matter everywhere; other skills only in their own kind of work and the ones next to it. */
+function belongs(skill: string, field: Field) {
+  const home = SKILL_FIELD.get(skill);
+  return !home || home === 'other' || field === 'other' || field === 'labelling' || home === field || FAMILIES.some((f) => f.includes(home) && f.includes(field));
+}
+
+function weigh(job: Pick<Job, 'title' | 'field'>, skill: string) {
   const inTitle = skill.length > 2 && job.title.toLowerCase().includes(skill.toLowerCase());
-  return (isGeneral(skill) ? 0.5 : 1) * (inTitle ? 2 : 1);
+  // A passing mention from another kind of work, such as "logistics" in a software advert, counts for little.
+  return (inTitle ? 2 : 1) * (isGeneral(skill) ? 0.5 : belongs(skill, job.field) || inTitle ? 1 : 0.25);
 }
 
 const levelsAbove = (job: Pick<Job, 'level'>, level: Level) => Math.max(0, LEVELS.indexOf(job.level ?? 'mid') - LEVELS.indexOf(level));
@@ -100,7 +132,7 @@ export function skillGaps(jobs: Job[], profile: Profile): Gap[] {
   const wanted = new Map<string, number>();
   for (const job of jobs) {
     const unmet = requirements(job).filter((anyOf) => !anyOf.some((s) => known.has(s)));
-    for (const s of new Set(unmet.flat())) wanted.set(s, (wanted.get(s) ?? 0) + 1);
+    for (const s of new Set(unmet.flat())) if (belongs(s, job.field)) wanted.set(s, (wanted.get(s) ?? 0) + 1);
   }
   const weak = jobs.filter((job) => score(job, known, profile.level) < STRONG);
   return [...wanted].map(([skill, count]) => {

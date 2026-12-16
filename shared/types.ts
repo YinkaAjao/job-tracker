@@ -24,8 +24,14 @@ export interface Application {
   /** The last stage reached that wasn't "rejected". Shows how far a rejected application got. */
   lastActiveStage: Stage | null;
   createdAt: string;
+  /** Set when it was saved from Find jobs and we still have the advert. */
+  jobId: string | null;
 }
 
-export type ApplicationInput = Omit<Application, 'id' | 'lastActiveStage' | 'createdAt'>;
+export type ApplicationInput = Omit<Application, 'id' | 'lastActiveStage' | 'createdAt' | 'jobId'>;
+
+/** The made-up people whose CVs visitors can try. */
+export const SAMPLES = ['software', 'finance', 'marketing'] as const;
+export type Sample = (typeof SAMPLES)[number];
 
 export interface User { id: string; email: string | null; isDemo: boolean }

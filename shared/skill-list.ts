@@ -1,0 +1,101 @@
+import type { Field } from './fields.ts';
+
+/** The skills we look for in CVs and job adverts. `general` ones are expected almost everywhere, so they count for less. */
+export interface Skill { name: string; find: RegExp; general?: true }
+
+const words = (...alternatives: string[]) => new RegExp(`(?<![\\w.+#-])(?:${alternatives.join('|')})(?![\\w+#]|-(?!based|native)|\\.\\w)`, 'i');
+const skill = (name: string, ...alternatives: string[]): Skill => ({ name, find: words(...(alternatives.length ? alternatives : [name])) });
+const general = (name: string, ...alternatives: string[]): Skill => ({ ...skill(name, ...alternatives), general: true });
+/** For names that are also everyday words or short initials: only counts with the capitals given. */
+const exact = (name: string, ...alternatives: string[]): Skill => ({ name, find: new RegExp(`(?<![\\w-])(?:${(alternatives.length ? alternatives : [name]).join('|')})(?![\\w-])`) });
+
+// Personal qualities such as teamwork are left out on purpose: nearly every advert and CV claims them, so they say nothing about fit.
+export const SKILL_GROUPS: Record<Field, Skill[]> = {
+  software: [
+    skill('JavaScript', 'javascript', 'ecmascript', 'es6'), skill('TypeScript'), skill('Python', 'python ?[23]?(?:\\.\\d+)?'), skill('Java'), skill('Kotlin'),
+    skill('C#', 'c#', 'c sharp'), skill('C++', 'c\\+\\+'), skill('PHP'), skill('Ruby', 'ruby on rails', 'ruby', 'rails'), skill('Rust'), skill('Scala'), skill('Dart'),
+    // Everyday words and single letters only count with capitals, in a list or beside a programming word.
+    { name: 'Go', find: /(?<![\w-])[Gg]o[Ll]ang(?!\w)|(?<![\w-])(?<!\b(?:to|the|Let's) )Go(?=\s*[,/()]| (?:and|or) [A-Z]|[ -](?:[Dd]eveloper|[Ee]ngineer|[Pp]rogramming|[Ss]ervices?|[Mm]icroservices|[Bb]ackend|[Cc]ode))|(?<=(?:Java|Python|Rust|C\+\+|C#|Ruby|Scala|Kotlin|[Ss]cript|PHP|Node(?:\.js)?)(?:,? (?:and|or) |, |\/))Go(?![\w-])/ },
+    { name: 'C', find: /(?<![\w&.+-])(?<!\b(?:Series|Class|Type|Vitamin|Section|Level|Hepatitis) )C(?=\s*[,/]\s*C(?:\+\+|#)|\s+(?:and|or) C\+\+| programming)/ },
+    { name: 'R', find: /(?<![\w&.+-])(?<=(?:Python|SQL|Julia|SAS|MATLAB|Stata)(?:,| or| and|\/| ,)? ?)R(?![\w&'’])|(?<![\w&.-])R(?=\s*(?:,|\/|or|and)\s*(?:Python|SQL|Julia|SAS))/ },
+    { name: 'Swift', find: /(?<![\w-])Swift(?:UI)?(?![\w-])/ },
+    skill('HTML', 'html5?'), skill('CSS', 'css3?', 's[ac]ss', 'tailwind(?: ?css)?'), skill('React', 'react(?:\\.?js)?(?!\\s*-?native)'), skill('React Native', 'react[ -]native'), skill('Next.js', 'next\\.?js'),
+    skill('Vue', 'vue(?:\\.?js)?', 'nuxt(?:\\.?js)?'), skill('Angular', 'angular(?:js)?'), skill('Svelte', 'svelte(?:kit)?'), skill('Flutter'),
+    skill('Android', 'android', 'jetpack compose'), skill('iOS', 'ios'),
+    skill('Node.js', 'node(?:\\.?js)?', 'nestjs'), { name: 'Express', find: /(?<![\w-])(?:[Ee]xpress\.?js|Express(?=\s*[,/)]))/ },
+    skill('Django'), skill('Flask'), skill('FastAPI', 'fast ?api'), { name: 'Spring', find: /(?<![\w-])(?:[Ss]pring ?[Bb]oot|Spring (?:Framework|MVC|Cloud))/ }, { name: '.NET', find: /(?<!\w)(?:ASP)?\.NET(?!\w)|(?<!\w)dotnet(?!\w)/i }, skill('Laravel'),
+    skill('GraphQL'), skill('SQL'), skill('PostgreSQL', 'postgres(?:ql)?'), skill('MySQL', 'mysql', 'mariadb'), skill('MongoDB', 'mongo(?:db)?'), skill('Redis'), skill('Firebase', 'firebase', 'firestore'), skill('Supabase'), skill('Elasticsearch', 'elastic ?search', 'opensearch'),
+    skill('AWS', 'aws', 'amazon web services'), skill('Azure'), skill('Google Cloud', 'gcp', 'google cloud(?: platform)?'), skill('Docker'), skill('Kubernetes', 'kubernetes', 'k8s'), skill('Terraform'), skill('Ansible'), skill('Linux', 'linux', 'ubuntu'), skill('Kafka', '(?:apache )?kafka'), skill('RabbitMQ'),
+    skill('Selenium'), skill('Cypress'), skill('Playwright'), { name: 'Jest', find: /(?<!\w)(?:Jest|Vitest)(?!\w)/ }, skill('WordPress'), skill('Figma'), skill('Unity', 'unity ?3d', 'unity engine'),
+    general('Git', 'git', 'github(?! actions)', 'gitlab(?! ci)'), general('CI/CD', 'ci ?/ ?cd', 'continuous (?:integration|delivery|deployment)', 'github actions', 'gitlab ci', 'jenkins'),
+    general('REST APIs', 'rest(?:ful)? ?apis?', 'restful(?: (?:web )?services?)?'), general('Microservices', 'micro-?services?'), general('Automated testing', 'unit tests?', 'unit testing', 'automated tests?', 'automated testing', 'test automation', 'tdd', 'integration tests?'), general('Agile', 'agile', 'scrum'),
+  ],
+  data: [
+    skill('Machine learning', 'machine[ -]learning', 'deep learning', 'ml'), skill('PyTorch'), skill('TensorFlow', 'tensorflow', 'keras'), skill('scikit-learn', 'scikit[ -]learn', 'sklearn'), skill('Pandas', 'pandas', 'numpy'), skill('LLMs', 'llms?', 'large language models?', 'langchain', 'rag'), skill('Computer vision', 'computer vision', 'opencv'),
+    skill('Spark', 'apache spark', 'pyspark'), skill('Airflow', '(?:apache )?airflow'), skill('dbt'), skill('Snowflake'), skill('Power BI', 'power ?bi'), skill('Tableau'), exact('Looker', 'Looker(?: Studio)?', 'Data Studio'), exact('SPSS'), exact('Stata'), exact('MATLAB', 'MATLAB', 'Matlab'),
+    skill('Statistics', 'statistics', 'statistical (?:analysis|model\\w+|methods)', 'hypothesis testing'), skill('Data analysis', 'data analy(?:sis|tics)', 'analy[sz](?:e|ing) data'), skill('Data visualisation', 'data visuali[sz]ation'), skill('ETL', 'etl', 'elt', 'data pipelines?'), skill('A/B testing', 'a/b test(?:s|ing)?', 'split testing'),
+  ],
+  design: [
+    exact('Photoshop'), exact('Illustrator'), exact('InDesign'), exact('After Effects'), exact('Premiere Pro', 'Premiere(?: Pro)?'), skill('Adobe Creative Suite', 'adobe (?:creative )?(?:suite|cloud)', 'creative (?:suite|cloud)'), exact('Canva'), exact('Blender'), exact('Webflow'), exact('Framer'),
+    skill('UX design', 'ux', 'user experience', 'ui/ux'), skill('UI design', 'ui design\\w*', 'interface design'), skill('User research', 'user (?:research|interviews|testing)', 'ux research', 'usability (?:testing|studies)'), skill('Wireframing', 'wirefram\\w+', 'prototyping'), skill('Design systems', 'design systems?'),
+    skill('Graphic design', 'graphic design\\w*'), skill('Branding', 'branding', 'brand identity', 'visual identity'), skill('Typography'), skill('Illustration', 'illustrations?'), skill('Motion graphics', 'motion (?:graphics|design)'), skill('Animation', 'animations?'), skill('Video editing', 'video (?:editing|editor|production)'), skill('Photography'), skill('3D modelling', '3d model(?:l?ing|s)'),
+  ],
+  marketing: [
+    skill('SEO', 'seo', 'search engine optimi[sz]ation'), skill('Google Ads', 'google ads', 'google adwords', 'adwords'), skill('Meta Ads', 'meta ads', 'facebook ads', 'instagram ads'), skill('Paid advertising', 'ppc', 'paid (?:media|social|search|ads|advertising)', 'media buying', 'performance marketing'), skill('Google Analytics', 'google analytics', 'ga4'),
+    skill('Social media', 'social media', 'instagram', 'tiktok'), skill('Content marketing', 'content (?:marketing|strategy|creation|calendar)'), skill('Email marketing', 'email (?:marketing|campaigns?)', 'mailchimp', 'klaviyo'), skill('Marketing automation', 'marketing automation', 'marketo', 'pardot'), skill('Digital marketing'), skill('Campaign management', 'campaign (?:management|planning|execution)', 'marketing campaigns?'),
+    skill('Copywriting', 'copy ?writ(?:ing|er)', 'ad copy'), skill('Writing and editing', 'copy ?editing', 'proofreading', 'content writing', 'blog (?:posts|writing)', 'editorial', 'article writing'), skill('Technical writing', 'technical (?:writing|writer)'), skill('Public relations', 'public relations', 'press releases?', 'media relations'), skill('Market research', 'market (?:research|analysis)', 'competitor (?:research|analysis)'),
+    skill('Brand management', 'brand (?:management|strategy|marketing)'), skill('Event planning', 'event (?:planning|management|coordination)', 'organi[sz]ing events'), skill('Community management', 'community (?:management|building|engagement)'), skill('Influencer marketing', 'influencers?(?: marketing)?'), skill('Translation', 'translat(?:ion|ing|or)s?', 'locali[sz]ation'),
+  ],
+  sales: [
+    skill('CRM', 'crm', 'customer relationship management', 'pipedrive', 'zoho'), skill('Salesforce'), skill('HubSpot'), skill('Lead generation', 'lead gen(?:eration)?', 'prospecting', 'generat\\w+ leads'), skill('Cold calling', 'cold[ -](?:call(?:s|ing)?|email(?:s|ing)?|outreach)', 'outbound (?:calls|calling|sales|prospecting)'), skill('B2B sales', 'b2b(?: saas)?(?: sales)?', 'enterprise sales'),
+    skill('Negotiation', 'negotiat(?:ion|ions|ing|e)'), skill('Account management', 'account management', 'manag\\w+ (?:client|customer|key) accounts', 'key accounts?'), skill('Closing deals', 'clos(?:e|ing) (?:new )?(?:deals|sales|business)', 'sales closing', 'quota'), skill('Business development'), skill('Sales pipeline', 'pipeline management', 'sales pipeline', 'sales forecasting'),
+    skill('Product demos', '(?:product|sales|software) (?:demos?|demonstrations?)'), skill('Partnerships', 'partnership (?:development|management|building)', 'partner management', 'strategic partnerships'), skill('Proposal writing', 'proposal (?:writing|development)', 'rfps?', 'bid writing'), skill('Retail', 'retail sales', 'point of sale', 'merchandising'), skill('E-commerce', 'e-?commerce', 'shopify'),
+  ],
+  support: [
+    skill('Customer service', 'customer (?:service|support|care)', 'client support'), skill('Customer success', 'customer success', 'customer retention'), skill('Help desk software', 'zendesk', 'intercom', 'freshdesk', 'help ?scout', 'ticketing systems?'), skill('Live chat', 'live chat', 'chat support', 'email support', 'phone support'), skill('Technical support', 'technical support', 'troubleshoot(?:ing)?', 'it support', 'help ?desk'),
+    skill('Customer onboarding', '(?:customer|client|user) onboarding'), skill('Complaint handling', 'complaints?', 'de-?escalat\\w+', 'conflict resolution', 'dispute resolution'), skill('Call centre', 'call cent(?:er|re)', 'contact cent(?:er|re)', 'bpo'),
+  ],
+  admin: [
+    // "You excel in teamwork" isn't the spreadsheet.
+    { name: 'Excel', find: /(?<![\w-])(?:MS |Microsoft )?Excel(?![\w-]| (?:in|at|as|under|within|on)\b)|\b(?:pivot tables?|[Vv][Ll][Oo][Oo][Kk][Uu][Pp]|[Ss]preadsheets?)\b/ },
+    general('Microsoft Office', 'microsoft office', 'ms office', 'office 365', 'microsoft 365', 'ms word', 'microsoft word', 'powerpoint'), general('Google Workspace', 'google workspace', 'g suite', 'google (?:docs|sheets|drive|suite)'),
+    skill('Data entry'), skill('Calendar management', '(?:calendar|diary|schedule) management', 'manag\\w+ (?:\\w+ )?calendars?', 'appointment scheduling', 'scheduling (?:meetings|appointments)'), skill('Travel booking', 'travel (?:arrangements|booking|coordination|planning)'), skill('Record keeping', 'record[ -]keeping', 'document management', 'maintain\\w* (?:accurate )?records'), skill('Office management', 'office (?:management|administration)', 'administrative (?:support|tasks|duties)', 'clerical'),
+    skill('Process improvement', 'process (?:improvements?|optimi[sz]ation)', 'six sigma', 'continuous improvement'), skill('Logistics', 'logistics', 'freight'), skill('Supply chain', 'supply chain'), skill('Procurement', 'procurement', 'purchasing', 'vendor management'), skill('Inventory management', 'inventory (?:management|control)', 'stock control', 'warehousing'), exact('SAP'), skill('ERP', 'erp', 'netsuite', 'odoo'), exact('Notion'), exact('Airtable'), exact('Zapier', 'Zapier', 'Make\\.com', 'n8n'),
+  ],
+  finance: [
+    skill('Accounting', 'accounting', 'accountancy', 'general ledger', 'journal entries'), skill('Bookkeeping', 'book-?keeping'), skill('QuickBooks', 'quick ?books'), exact('Xero'), exact('Sage', 'Sage(?: (?:50|200|Intacct|Pastel|Evolution))?'), skill('Financial reporting', 'financial (?:reporting|reports|statements)', 'management accounts'), skill('Financial analysis', 'financial (?:analysis|analyst)', 'variance analysis', 'fp&a'), skill('Financial modelling', 'financial model(?:l?ing|s)'),
+    skill('Budgeting', 'budgeting', 'budget (?:management|planning|preparation|control)', 'manag\\w+ (?:\\w+ )?budgets?'), skill('Forecasting', 'forecasting', 'financial forecasts?'), skill('Auditing', 'auditing', '(?:internal|external|financial|statutory) audits?'), skill('Tax', 'tax(?:ation| returns?| compliance| filings?| preparation| planning| accounting)', 'vat'),
+    skill('Payroll'), skill('Accounts payable', 'accounts? payable', 'ap/ar', 'invoice processing'), skill('Accounts receivable', 'accounts? receivable', 'ar/ap', 'invoicing', 'credit control'), skill('Reconciliation', '(?:bank |account )?reconciliations?', 'reconciling'), skill('Month-end close', 'month[ -]end(?: close)?', 'year[ -]end close'), exact('IFRS'), exact('GAAP'), exact('CPA'), exact('ACCA'), exact('CFA'),
+    skill('Risk management', 'risk (?:management|assessment|analysis)'), skill('Credit analysis', 'credit (?:analysis|risk|assessment)', 'underwriting'), skill('Investment analysis', 'investment (?:analysis|research|management)', 'portfolio management', 'equity research'), skill('Cash flow management', 'cash ?flow(?: management)?', 'treasury'), skill('Anti-money laundering', 'anti[ -]money laundering', 'aml', 'kyc'),
+  ],
+  people: [
+    skill('Recruiting', 'full[ -]cycle recruit\\w+', '(?:technical|agency) recruit\\w+', 'recruit(?:ing|ment) (?:experience|strateg\\w+|pipelines?|campaigns?|metrics)', 'experience in recruit\\w+', '(?<!our )talent acquisition(?! team)', 'recruiter', 'talent acquisition specialist'), skill('Candidate sourcing', '(?:candidate|talent) sourcing', 'sourcing (?:candidates|talent)', 'linkedin recruiter', 'boolean search'), skill('Interviewing', 'interviewing candidates', 'screening (?:candidates|applicants|interviews)', 'candidate interviews'), skill('Applicant tracking systems', 'applicant tracking(?: systems?)?', 'ats', 'greenhouse'),
+    skill('Employee relations', 'employee (?:relations|engagement)'), skill('Employee onboarding', '(?:employee|new[ -]hire|staff) onboarding'), skill('HR systems', 'hris', 'hr (?:systems?|software)', 'bamboohr', 'workday'), skill('Performance management', 'performance (?:management|appraisals?)'), skill('Compensation and benefits', 'compensation (?:and|&) benefits', 'benefits administration'), skill('Employment law', 'employment law', 'labou?r laws?', 'labou?r relations'), skill('HR policies', 'hr polic(?:y|ies)', 'human resources'),
+  ],
+  projects: [
+    skill('Project management', 'project management', 'manag\\w+ (?:\\w+ )?projects', 'project planning', 'project coordination'), skill('Product management', 'product (?:management|strategy|ownership)'), skill('Roadmapping', '(?:product )?roadmaps?', 'roadmapping'), skill('Stakeholder management', 'stakeholder (?:management|engagement|communication)', 'manag\\w+ stakeholders'), general('Project tools', 'jira', 'asana', 'trello', 'monday\\.com', 'clickup', 'ms project', 'microsoft project', 'confluence'),
+    skill('Requirements gathering', 'requirements (?:gathering|analysis|elicitation)', 'user stories', 'business requirements'), skill('Business analysis', 'business analysis', 'process mapping'), exact('PMP'), exact('PRINCE2', 'PRINCE ?2'), skill('Change management'), skill('Monitoring and evaluation', 'monitoring (?:and|&) evaluation', 'm&e'), skill('Fundraising', 'grant (?:writing|proposals?|management)', 'fundraising'),
+  ],
+  education: [
+    skill('Teaching', 'teaching', 'classroom'), skill('Tutoring', 'tutoring'), skill('Lesson planning', 'lesson plan(?:s|ning)?'), skill('Curriculum development', 'curricul(?:um|a)(?: (?:development|design))?'), skill('Instructional design', 'instructional design\\w*', 'learning design', 'course (?:design|development|creation)'), skill('E-learning', 'e-?learning', 'online learning', 'learning management systems?', 'moodle'),
+    skill('Training delivery', '(?:deliver\\w*|conduct\\w*|run\\w*) (?:\\w+ )?(?:training|workshops)', 'staff training', 'facilitation'), skill('Student assessment', '(?:student|learner) (?:assessment|progress)', 'grading'), exact('TEFL/TESOL', 'TEFL', 'TESOL', 'CELTA', 'ESL'), general('Mentoring', 'mentoring', 'mentorship', 'coaching'), skill('Academic research', 'academic (?:research|writing)', 'literature reviews?', 'qualitative research'),
+  ],
+  health: [
+    skill('Patient care', '(?:direct )?patient care', 'bedside'), skill('Nursing', 'nursing', 'registered nurse'), skill('Clinical experience', 'clinical (?:experience|practice|skills|care)'), skill('Clinical research', 'clinical (?:research|trials?)', 'good clinical practice'), skill('Electronic health records', 'ehr', 'emr', 'electronic (?:health|medical) records'), skill('Medical coding', 'medical (?:coding|billing)', 'icd-?10', 'cpt codes?'), skill('Medical terminology'), skill('Telehealth', 'tele-?(?:health|medicine)'),
+    skill('Mental health', 'mental health (?:care|services|support|treatment|counsell?ing|professional)', 'psychotherapy', 'counsell?ing'), skill('Public health', 'public health', 'epidemiology', 'global health'), skill('Pharmacy', 'pharmacy', 'pharmacology'), skill('Nutrition', 'nutrition', 'dietetics'), skill('First aid', 'first aid', 'cpr', 'bls', 'acls'), skill('Case management', 'case management'), exact('HIPAA'), skill('Health and safety', '(?:occupational )?health (?:and|&) safety', 'occupational safety', 'osha', 'hse'),
+  ],
+  legal: [
+    skill('Legal research', 'legal research', 'case law'), skill('Contract drafting', 'contract (?:drafting|review|negotiation|management)', '(?:draft|review)\\w* (?:\\w+ )?contracts'), skill('Compliance', 'regulatory compliance', 'compliance (?:management|program\\w*|monitoring|frameworks?|policies|requirements)'), skill('Corporate law', 'corporate (?:law|governance)', 'company law', 'commercial law'), skill('Intellectual property', 'intellectual property (?:law|rights)', 'trademarks?', 'patents?'),
+    skill('Data protection', 'data (?:protection|privacy)', 'gdpr'), skill('Litigation', 'litigation', 'arbitration'), skill('Legal writing', 'legal (?:writing|drafting|documents)'), skill('Regulatory affairs', 'regulatory (?:affairs|submissions?|reporting)'), skill('Due diligence'),
+  ],
+  engineering: [
+    skill('AutoCAD', 'auto ?cad'), skill('SolidWorks', 'solid ?works'), exact('Revit'), skill('CAD', 'cad', 'computer[ -]aided design'), exact('ArcGIS/QGIS', 'ArcGIS', 'QGIS', 'GIS'), skill('Mechanical design', 'mechanical (?:design|engineering)'), skill('Electrical design', 'electrical (?:design|systems|engineering)', 'circuit design', 'pcb(?: design)?'), skill('Embedded systems', 'embedded (?:systems|software|c)', 'firmware', 'microcontrollers?', 'arduino'), skill('PLC programming', 'plcs?', 'scada'),
+    skill('Structural analysis', 'structural (?:analysis|design|engineering)'), skill('Construction management', 'construction (?:management|supervision|projects?)', 'site supervision'), skill('Quality control', 'quality (?:control|assurance|management)', 'iso 9001'), skill('Preventive maintenance', 'prevent(?:ive|ative) maintenance', 'equipment maintenance'), skill('Laboratory work', 'laborator(?:y|ies)', 'lab (?:work|techniques|experience)'), skill('Renewable energy', 'renewable energy', 'solar(?: pv)?'), skill('Agronomy', 'agronomy', 'crop (?:production|management)', 'agribusiness'), skill('Environmental assessment', 'environmental (?:impact|assessment|management)'),
+  ],
+  labelling: [
+    skill('Data labelling', 'data (?:labell?ing|annotation)', 'annotat(?:ion|ing)'), skill('Rating AI answers', '(?:evaluat\\w+|rat(?:e|ing)|review\\w*) (?:\\w+ ){0,2}(?:ai|model|llm)(?:-generated)? (?:\\w+ )?(?:responses|outputs|answers|content)', 'rlhf'), skill('Prompt writing', 'prompt (?:writing|engineering)', 'writ(?:e|ing) (?:\\w+ )?prompts'), skill('Transcription', 'transcri(?:ption|bing)'),
+  ],
+  other: [
+    general('English', 'english'), skill('French', 'french', 'français'), skill('Spanish'), skill('German'), skill('Arabic'), skill('Portuguese'), skill('Swahili', 'swahili', 'kiswahili'), skill('Kinyarwanda'), skill('Mandarin', 'mandarin', 'chinese'), skill('Driving licence', "(?:driver'?s?|driver’s|driving) licen[cs]e"),
+  ],
+};

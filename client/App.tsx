@@ -5,6 +5,7 @@ import { api, ApiError } from './api.ts';
 import { Auth } from './Auth.tsx';
 import { Board } from './Board.tsx';
 import { dueLabel, today } from './dates.ts';
+import { Details } from './Details.tsx';
 import { Editor } from './Editor.tsx';
 import { Jobs } from './Jobs.tsx';
 import { Stats } from './Stats.tsx';
@@ -26,6 +27,7 @@ export function App() {
 function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: string) => void }) {
   const [apps, setApps] = useState<Application[]>();
   const [editing, setEditing] = useState<Application | 'new' | null>(null);
+  const [reading, setReading] = useState<string>();
   const [search, setSearch] = useState('');
   const [view, setView] = useState<View>('jobs');
   const [error, setError] = useState('');
@@ -112,7 +114,8 @@ function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: st
           </>
         )}
       </main>
-      {editing && <Editor app={editing === 'new' ? null : editing} onSave={save} onDelete={remove} onClose={() => setEditing(null)} />}
+      {editing && <Editor app={editing === 'new' ? null : editing} onSave={save} onDelete={remove} onClose={() => setEditing(null)} onRead={(jobId) => { setEditing(null); setReading(jobId); }} />}
+      {reading && <Details id={reading} onClose={() => setReading(undefined)} />}
     </>
   );
 }

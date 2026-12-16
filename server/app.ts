@@ -2,7 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { z } from 'zod';
-import { KINDS, STAGES, type Application, type User } from '../shared/types.ts';
+import { KINDS, SAMPLES, STAGES, type Application, type User } from '../shared/types.ts';
 import { checkPassword, currentUser, endSession, hashPassword, requireUser, startSession } from './auth.ts';
 import type { Db } from './db.ts';
 import { createDemoUser } from './demo.ts';
@@ -37,7 +37,7 @@ const COLUMN = {
 } as const satisfies Record<keyof z.infer<typeof fields>, string>;
 
 const SELECT = `select a.id, a.company, a.role, a.kind, a.location, a.link, a.notes, a.stage,
-  a.applied_on::text as "appliedOn", a.follow_up_on::text as "followUpOn", a.follow_up_note as "followUpNote", a.created_at::text as "createdAt",
+  a.applied_on::text as "appliedOn", a.follow_up_on::text as "followUpOn", a.follow_up_note as "followUpNote", a.created_at::text as "createdAt", a.job_id as "jobId",
   (select e.stage from stage_events e where e.application_id = a.id and e.stage <> 'rejected' order by e.id desc limit 1) as "lastActiveStage"
   from applications a`;
 
@@ -78,8 +78,9 @@ export function createApp(db: Db, { secure = false, authLimit = 20, refreshJobs 
     res.json({ user: { id: user.id, email, isDemo: false } satisfies User });
   });
 
-  app.post('/api/demo', limit, async (_req, res) => {
-    const id = await createDemoUser(db);
+  app.post('/api/demo', limit, async (req, res) => {
+    const { sample } = z.object({ sample: z.enum(SAMPLES).default('software') }).default({ sample: 'software' }).parse(req.body);
+    const id = await createDemoUser(db, sample);
     refreshJobs();
     await startSession(db, res, id, secure, 1);
     res.status(201).json({ user: { id, email: null, isDemo: true } satisfies User });

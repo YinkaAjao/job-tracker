@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { KINDS, STAGES, STAGE_LABEL, type Application, type ApplicationInput, type Kind, type Stage } from '../shared/types.ts';
 import { today } from './dates.ts';
 
-interface Props { app: Application | null; onSave: (input: ApplicationInput) => Promise<void>; onDelete: (app: Application) => Promise<void>; onClose: () => void }
+interface Props { app: Application | null; onSave: (input: ApplicationInput) => Promise<void>; onDelete: (app: Application) => Promise<void>; onClose: () => void; onRead: (jobId: string) => void }
 
-export function Editor({ app, onSave, onDelete, onClose }: Props) {
+export function Editor({ app, onSave, onDelete, onClose, onRead }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,7 +46,7 @@ export function Editor({ app, onSave, onDelete, onClose }: Props) {
           <label htmlFor="f-due">Do it by<input id="f-due" name="followUpOn" type="date" defaultValue={app?.followUpOn ?? ''} /></label>
           <label htmlFor="f-notes" className="full">Notes<textarea id="f-notes" name="notes" rows={4} defaultValue={app?.notes} maxLength={10000} /></label>
         </div>
-        {app?.link && <p><a href={app.link} target="_blank" rel="noreferrer">Open the advert</a></p>}
+        {app?.jobId ? <p><button type="button" className="link" onClick={() => onRead(app.jobId!)}>Read the advert and how to apply</button></p> : app?.link && <p><a href={app.link} target="_blank" rel="noreferrer">Open the advert</a></p>}
         <div className="actions">
           {app && <button type="button" className="danger" disabled={busy} onClick={() => (confirming ? void run(() => onDelete(app)) : setConfirming(true))}>{confirming ? 'Delete for good' : 'Delete'}</button>}
           <button type="button" className="quiet" disabled={busy} onClick={onClose}>Cancel</button>

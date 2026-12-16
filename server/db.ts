@@ -77,7 +77,16 @@ create table if not exists feed_runs (
   tried_at timestamptz not null default now(),
   error text
 );
-alter table jobs drop column if exists summary;
+do $$ begin
+  -- Jobs stored before adverts were kept have no description, so read every board again.
+  if not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'jobs' and column_name = 'description') then delete from feed_runs; end if;
+end $$;
+alter table jobs add column if not exists field text not null default 'software';
+alter table jobs add column if not exists type text not null default '';
+alter table jobs add column if not exists salary text not null default '';
+alter table jobs add column if not exists summary text not null default '';
+alter table jobs add column if not exists description text not null default '';
+alter table profiles add column if not exists fields text[] not null default '{software,data}';
 alter table applications add column if not exists job_id uuid references jobs(id) on delete set null;
 create unique index if not exists applications_user_job on applications(user_id, job_id);
 `;

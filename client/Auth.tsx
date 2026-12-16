@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import type { User } from '../shared/types.ts';
+import type { Sample, User } from '../shared/types.ts';
 import { api } from './api.ts';
+
+const TRY: [Sample, string][] = [['software', 'Software student'], ['finance', 'Junior accountant'], ['marketing', 'Marketing graduate']];
 
 export function Auth({ initialError, onUser }: { initialError: string; onUser: (user: User) => void }) {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
@@ -21,10 +23,14 @@ export function Auth({ initialError, onUser }: { initialError: string; onUser: (
     <div className="auth">
       <section className="pitch">
         <h1>Find the jobs your skills already fit</h1>
-        <p>Upload your CV and get real, current software jobs ranked by how well you fit, with the skills you’re missing.</p>
-        <button className="sun" disabled={busy} onClick={() => void run(api.demo)}>Try it with a sample CV</button>
+        <p>Upload your CV and get real, current jobs ranked by how well you fit, with the full advert and how to apply.</p>
+        <div className="try" role="group" aria-labelledby="try-label">
+          <b id="try-label">Try it with a sample CV</b>
+          <div>{TRY.map(([sample, name]) => <button key={sample} className="sun" disabled={busy} onClick={() => void run(() => api.demo(sample))}>{name}</button>)}</div>
+        </div>
         <ul className="points">
-          <li>Only jobs that accept people where you live</li>
+          <li>All kinds of work, from finance and marketing to design and software</li>
+          <li>Jobs that don’t accept people where you live are left out</li>
           <li>Your CV is read on your device and never uploaded</li>
           <li>Save a job and track it from applied to offer</li>
         </ul>

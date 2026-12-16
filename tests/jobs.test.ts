@@ -1,14 +1,18 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, handleErrors } from '../server/app.ts';
-import type { Db } from '../server/db.ts';
+import { howToApply, plainText, readable, salaryText, summarise } from '../server/advert.ts';
+import { openDb, type Db } from '../server/db.ts';
 import { testDb } from './db.ts';
-import { createRefresher, plainText, readLevel, toListing, type Raw } from '../server/feeds.ts';
+import { createRefresher, readLevel, toListing, type Raw } from '../server/feeds.ts';
 
 const now = Math.floor(Date.now() / 1000);
 const advert = (title: string, where: string[], text: string) => ({
-  guid: `https://himalayas.app/${title}`, title, companyName: 'Fernway', description: `<p>${text}</p>`, pubDate: now, expiryDate: now + 86_400, locationRestrictions: where, seniority: ['Entry-level'], employmentType: 'Full Time',
+  guid: `https://himalayas.app/${title}`, title, companyName: 'Fernway', description: `<p>${text}</p>`, pubDate: now, expiryDate: now + 86_400, locationRestrictions: where, seniority: ['Entry-level'], employmentType: 'Full Time', minSalary: 30000, maxSalary: 42000, currency: 'USD', salaryPeriod: 'annual',
 });
 const calls: string[] = [];
 /** Stands in for the job boards, so tests never touch the network. */
@@ -18,7 +22,7 @@ async function fakeBoards(url: string) {
   if (url.includes('jobicy')) return { jobs: [] };
   if (url.includes('arbeitnow')) return { data: [{ slug: 'berlin', url: 'https://www.arbeitnow.com/berlin', title: 'Backend Developer', company_name: 'Quillstack', description: 'Python, Django, SQL', created_at: now, location: 'Berlin, Germany', remote: false, job_types: [] }] };
   if (url.includes('country=RW')) return { jobs: [advert('Junior Web Developer', ['Rwanda', 'Kenya'], 'React, Node.js, SQL and Docker')] };
-  return { jobs: [advert('Software Engineer', [], 'React, Node.js, SQL and Git'), advert('Sales Manager', [], 'Sell SQL tools')] };
+  return { jobs: [advert('Software Engineer', [], 'React, Node.js, SQL and Git'), advert('Sales Manager', [], 'Negotiation, HubSpot and cold calling.</p><p>To apply, send your CV to jobs@example.com.')] };
 }
 
 let db: Db, app: Express, refresh: () => Promise<void>;
@@ -33,7 +37,7 @@ beforeAll(async () => {
 afterAll(() => db.close());
 
 let n = 0;
-async function signedIn(profile: object | null = { skills: ['React', 'Node.js', 'PostgreSQL'], country: 'RW', level: 'entry' }) {
+async function signedIn(profile: object | null = { skills: ['React', 'Node.js', 'PostgreSQL'], country: 'RW', level: 'entry', fields: ['software'] }) {
   const agent = request.agent(app);
   await agent.post('/api/signup').send({ email: `user${++n}@example.com`, password: 'correct horse' }).expect(201);
   if (profile) await agent.put('/api/profile').send(profile).expect(200);
@@ -49,6 +53,8 @@ describe('matches', () => {
   it('collects, filters by country and ranks', async () => {
     const agent = await signedIn();
     expect((await agent.get('/api/matches')).body.collecting).toBe(true);
+    await db.query("insert into feed_runs (feed, ok_at) values ('himalayas:RW', now() - interval '1 day')");
+    expect((await agent.get('/api/matches')).body.collecting).toBe(true);
     await refresh();
     const here = (await agent.get('/api/matches')).body;
     expect(here.collecting).toBe(false);
@@ -57,6 +63,38 @@ describe('matches', () => {
     const everywhere = (await agent.get('/api/matches?elsewhere=1')).body;
     expect(everywhere.total).toBe(3);
     expect(everywhere.gaps).toEqual(here.gaps);
+  });
+
+  it('shows other kinds of work, and searches', async () => {
+    const agent = await signedIn();
+    const titles = async (query: string) => (await agent.get(`/api/matches?${query}`).expect(200)).body.jobs.map((j: { title: string }) => j.title);
+    expect(await titles('field=sales')).toEqual(['Sales Manager']);
+    expect(await titles('field=all')).toHaveLength(3);
+    expect(await titles('q=junior')).toEqual(['Junior Web Developer']);
+    expect(await titles('field=all&q=hubspot')).toEqual(['Sales Manager']);
+    await agent.get('/api/matches?field=nonsense').expect(400);
+  });
+
+  it('gives the full advert, the pay and how to apply', async () => {
+    const agent = await signedIn();
+    const [listed] = (await agent.get('/api/matches?field=sales')).body.jobs;
+    expect(listed).toMatchObject({ salary: '$30,000–$42,000 a year', type: 'Full-time', field: 'sales' });
+    expect(listed).not.toHaveProperty('description');
+    const { job } = (await agent.get(`/api/jobs/${listed.id}`).expect(200)).body;
+    expect(job).toMatchObject({ score: listed.score, description: expect.stringContaining('cold calling'), howToApply: ['To apply, send your CV to jobs@example.com.'] });
+    await request(app).get(`/api/jobs/${listed.id}`).expect(401);
+    await agent.get('/api/jobs/00000000-0000-4000-8000-000000000000').expect(404);
+  });
+
+  it('adds a job to the board as applied, and keeps its advert after it closes', async () => {
+    const agent = await signedIn();
+    const [job] = (await agent.get('/api/matches?field=sales')).body.jobs;
+    await agent.post(`/api/jobs/${job.id}/save`).send({ stage: 'applied', appliedOn: '2026-12-16' }).expect(204);
+    expect((await agent.get('/api/applications')).body.applications[0]).toMatchObject({ stage: 'applied', appliedOn: '2026-12-16', jobId: job.id });
+    await db.query(`update jobs set expires_at = now() - interval '1 day' where id = $1`, [job.id]);
+    await refresh();
+    await agent.get(`/api/jobs/${job.id}`).expect(200);
+    expect((await (await signedIn()).get('/api/matches?field=sales')).body.jobs).toEqual([]);
   });
 
   it('reads each board only once in six hours, and carries on when one is down', async () => {
@@ -97,6 +135,29 @@ describe('matches', () => {
   });
 });
 
+describe('updating an older database', () => {
+  it('reads the boards again, once, to fill in the adverts', { timeout: 30_000 }, async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'akazifit-'));
+    const run = "insert into feed_runs (feed, ok_at) values ('jobicy', now())";
+    let old = await openDb({ dir });
+    await old.query('alter table jobs drop column description, drop column field, drop column type, drop column salary, drop column summary');
+    await old.query('alter table profiles drop column fields');
+    await old.query("insert into users (email) values ('old@example.com')");
+    await old.query("insert into profiles (user_id, skills, country, level) select id, '{React}', 'RW', 'entry' from users");
+    await old.query(run);
+    await old.close();
+    old = await openDb({ dir });
+    expect(await old.query('select 1 from feed_runs')).toEqual([]);
+    expect(await old.query('select skills, fields from profiles')).toEqual([{ skills: ['React'], fields: ['software', 'data'] }]);
+    await old.query(run);
+    await old.close();
+    old = await openDb({ dir });
+    expect(await old.query('select 1 from feed_runs')).toHaveLength(1);
+    await old.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+});
+
 describe('reading adverts', () => {
   const raw = (over: Partial<Raw>): Raw => ({ sourceId: '1', url: 'https://example.com', title: 'Developer', company: 'Fernway', html: 'Python', postedAt: new Date(), location: '', places: null, remote: true, ...over });
   it('turns feed HTML into text', () => {
@@ -105,16 +166,34 @@ describe('reading adverts', () => {
     expect(plainText('a\0b')).toBe('ab');
     expect(plainText('worldâ\u0080\u0099s')).toBe('world’s');
   });
+  it('keeps headings and lists, but no tags', () => {
+    expect(readable('<h2>The role</h2><p>Sell things.</p><p><strong>You have:</strong></p><ul><li><p>Grit</p></li><li>Excel</li></ul><script>alert(1)</script>')).toBe('# The role\nSell things.\n# You have\n• Grit\n• Excel');
+  });
+  it('writes pay plainly, or leaves it out', () => {
+    expect(salaryText(140611, 165425, 'USD', 'yearly')).toBe('$140,611–$165,425 a year');
+    expect(salaryText(null, 25, 'EUR', 'hourly')).toBe('Up to €25 an hour');
+    expect([salaryText(0, 0, 'USD', 'yearly'), salaryText(1, 2, 'nonsense', 'yearly'), salaryText(1, 2, 'USD', undefined)]).toEqual(['', '', '']);
+  });
+  it('finds what the advert says about applying', () => {
+    expect(howToApply('# How to apply\nWe like apps. Please send your CV and a cover letter to a@example.com. Good luck!\n• Mention the word TULIP when applying.')).toEqual(['Please send your CV and a cover letter to a@example.com.', 'Mention the word TULIP when applying.']);
+    expect(howToApply('We ship software.')).toEqual([]);
+  });
+  it('sums up the role rather than the company', () => {
+    expect(summarise('', 'Fernway was founded in 2010 and has offices in eleven countries around the world.\nAs a bookkeeper you will look after the accounts of forty small businesses.')).toMatch(/^As a bookkeeper/);
+  });
   it('works out the level', () => {
+    expect(readLevel('Account Manager', 'Entry-level')).toBe('entry');
+    expect(readLevel('Engineering Manager')).toBe('senior');
+    expect(readLevel('Staff Accountant', 'Mid-level')).toBe('mid');
     expect(readLevel('Sr. Engineer', 'Entry-level')).toBe('senior');
     expect(readLevel('Engineering Intern')).toBe('entry');
     expect(readLevel('Engineer', 'Mid-level', '7+ years of professional software experience')).toBe('senior');
     expect(readLevel('Engineer', '', "2-4 years' experience")).toBe('mid');
     expect(readLevel('Engineer')).toBeNull();
   });
-  it('skips other work, unsafe links and adverts with no skills', () => {
+  it('skips things that aren’t jobs, unsafe links and adverts with no skills', () => {
     expect(toListing('T', raw({}))).not.toBeNull();
-    expect(toListing('T', raw({ title: 'Mechanical Engineer' }))).toBeNull();
+    expect(toListing('T', raw({ title: 'Start your own finance desk' }))).toBeNull();
     expect(toListing('T', raw({ url: 'javascript:alert(1)' }))).toBeNull();
     expect(toListing('T', raw({ html: 'A great team' }))).toBeNull();
   });

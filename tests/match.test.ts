@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { readField } from '../shared/fields.ts';
 import { dedupe, rankJobs, score, skillGaps, type Job, type Profile } from '../shared/match.ts';
 import { access, readPlaces } from '../shared/places.ts';
-import { findSkills, readRequirements, withImplied } from '../shared/skills.ts';
+import { findSkills, readRequirements, suggestFields, withImplied } from '../shared/skills.ts';
 
 const job = (over: Partial<Job> = {}): Job => ({
-  id: '1', source: 'Test', url: 'https://example.com', title: 'Software Engineer', company: 'Fernway', level: 'entry', kind: 'job', places: ['*'], location: 'Anywhere', remote: true,
+  id: '1', source: 'Test', url: 'https://example.com', title: 'Software Engineer', company: 'Fernway', field: 'software', level: 'entry', kind: 'job', places: ['*'], location: 'Anywhere', remote: true,
   skills: ['React', 'Node.js', 'SQL', 'Docker'], choices: [], postedAt: '2026-12-01', ...over,
 });
-const me: Profile = { skills: ['React', 'Node.js', 'PostgreSQL'], country: 'RW', level: 'entry' };
+const me: Profile = { skills: ['React', 'Node.js', 'PostgreSQL'], country: 'RW', level: 'entry', fields: [] };
 
 describe('finding skills', () => {
   it('reads common spellings', () => {
@@ -23,6 +24,28 @@ describe('finding skills', () => {
     expect(findSkills('C/C++ and Python, R')).toEqual(['Python', 'C++', 'C', 'R']);
   });
   it('keeps React Native separate from React', () => { expect(findSkills('React Native apps')).toEqual(['React Native']); });
+});
+
+describe('every kind of work', () => {
+  const accountant = 'ACCA accountant: QuickBooks, MS Excel, month-end close, VAT returns and bank reconciliations. Excel at teamwork.';
+  it('reads skills outside software', () => {
+    expect(findSkills(accountant)).toEqual(['Excel', 'QuickBooks', 'Tax', 'Reconciliation', 'Month-end close', 'ACCA']);
+    expect(findSkills('You excel in patient care and will manage two calendars')).toEqual(['Calendar management', 'Patient care']);
+  });
+  it('suggests the kind of work a CV points to', () => {
+    expect(suggestFields(findSkills(accountant))).toEqual(['finance']);
+    expect(suggestFields([])).toEqual([]);
+  });
+  it('sorts jobs by title first, then by the board’s categories', () => {
+    const titles = ['Software Engineer, Sales Platform', 'Sales Engineer', 'Registered Nurse', 'Accountant', 'Social Media Manager', 'Product Designer', 'Data Entry Clerk', 'Data Analyst', 'Mechanical Engineer', 'English Teacher', 'Technical Recruiter', 'Customer Support Agent'];
+    expect(titles.map((t) => readField(t))).toEqual(['software', 'sales', 'health', 'finance', 'marketing', 'design', 'admin', 'data', 'engineering', 'education', 'people', 'support']);
+    expect(readField('Generalist', ['Finance-Associate'])).toBe('finance');
+    expect(readField('Professional Shopper')).toBe('other');
+  });
+  it('keeps paid AI rating work apart from real science and law jobs', () => {
+    expect(readField('Physics Expert', [], 'Help train frontier AI models')).toBe('labelling');
+    expect(readField('Legal Counsel', [], 'We train AI models')).toBe('legal');
+  });
 });
 
 describe('either-or lists', () => {
@@ -52,6 +75,17 @@ describe('scoring', () => {
   it('shows what you have and what is missing', () => {
     const [best] = rankJobs([job({ choices: [['Java', 'Go']] })], me);
     expect(best).toMatchObject({ have: ['React', 'Node.js', 'SQL'], missing: ['Docker', 'Java or Go'], access: 'open' });
+  });
+});
+
+describe('skills from other kinds of work', () => {
+  it('barely count, so a passing mention does not sink a good match', () => {
+    const asks = ['React', 'Node.js', 'SQL', 'Git', 'Logistics', 'Teaching'];
+    expect(score(job({ skills: asks }), withImplied([...me.skills, 'Git']), 'entry')).toBe(88);
+    expect(score(job({ field: 'education', skills: ['Teaching', 'Lesson planning', 'Tutoring', 'React'] }), withImplied(['React']), 'entry')).toBe(6);
+  });
+  it('are not suggested as skills to learn', () => {
+    expect(skillGaps([job({ skills: ['Docker', 'Logistics'] })], me).map((g) => g.skill)).toEqual(['Docker']);
   });
 });
 
