@@ -117,6 +117,10 @@ describe('who can apply', () => {
     expect(readPlaces('EMEA')).toContain('RW');
     expect(readPlaces('Worldwide')).toEqual(['*']);
     expect(readPlaces('Homeoffice')).toBeNull();
+    expect(readPlaces('Kigali')).toEqual(['RW']);
+    expect(readPlaces('Goma, DRC ')).toEqual(['CD']);
+    expect(readPlaces('Accra, Ghana; Kigali, Rwanda')).toEqual(['GH', 'RW']);
+    expect(readPlaces('East Africa')).toContain('RW');
   });
   it('decides from where you live', () => {
     expect(access({ places: ['*'], remote: true }, 'RW')).toBe('open');
@@ -128,5 +132,6 @@ describe('who can apply', () => {
   it('keeps the copy of a repeated job that you can apply for', () => {
     const kept = dedupe([job({ id: 'us', places: ['US'] }), job({ id: 'any', title: 'Software Engineer | Remote - Contract' })], 'RW');
     expect(kept.map((j) => j.id)).toEqual(['any']);
+    expect(dedupe([job({ id: 'board' }), job({ id: 'employer', source: 'Fernway’s careers page' })], 'RW').map((j) => j.id)).toEqual(['employer']);
   });
 });

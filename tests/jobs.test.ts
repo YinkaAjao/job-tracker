@@ -21,6 +21,11 @@ async function fakeBoards(url: string) {
   if (url.includes('remoteok')) throw new Error('remoteok.com answered 503');
   if (url.includes('jobicy')) return { jobs: [] };
   if (url.includes('arbeitnow')) return { data: [{ slug: 'berlin', url: 'https://www.arbeitnow.com/berlin', title: 'Backend Developer', company_name: 'Quillstack', description: 'Python, Django, SQL', created_at: now, location: 'Berlin, Germany', remote: false, job_types: [] }] };
+  if (url.includes('greenhouse')) {
+    if (!url.includes('oneacrefund')) throw new Error('boards-api.greenhouse.io answered 404');
+    return { jobs: [{ id: 7, absolute_url: 'https://oneacrefund.example/7', title: 'Warehouse Officer', location: { name: 'Kigali, Rwanda' }, content: '&lt;p&gt;Inventory management and logistics&lt;/p&gt;', first_published: '2026-01-05T10:00:00Z', departments: [], metadata: [{ name: 'Employment Type', value: 'Full-time' }, { name: 'Expected Manager', value: { name: null } }] }] };
+  }
+  if (url.includes('ashby')) return { jobs: [{ id: 'a', jobUrl: 'https://jobs.ashbyhq.com/a', title: 'Field Auditor', location: 'Nairobi', secondaryLocations: [], isRemote: false, employmentType: 'FullTime', publishedAt: new Date().toISOString(), descriptionHtml: '<p>Internal audits and Excel</p>' }] };
   if (url.includes('country=RW')) return { jobs: [advert('Junior Web Developer', ['Rwanda', 'Kenya'], 'React, Node.js, SQL and Docker')] };
   return { jobs: [advert('Software Engineer', [], 'React, Node.js, SQL and Git'), advert('Sales Manager', [], 'Negotiation, HubSpot and cold calling.</p><p>To apply, send your CV to jobs@example.com.')] };
 }
@@ -69,7 +74,7 @@ describe('matches', () => {
     const agent = await signedIn();
     const titles = async (query: string) => (await agent.get(`/api/matches?${query}`).expect(200)).body.jobs.map((j: { title: string }) => j.title);
     expect(await titles('field=sales')).toEqual(['Sales Manager']);
-    expect(await titles('field=all')).toHaveLength(3);
+    expect(await titles('field=all')).toHaveLength(4);
     expect(await titles('q=junior')).toEqual(['Junior Web Developer']);
     expect(await titles('field=all&q=hubspot')).toEqual(['Sales Manager']);
     await agent.get('/api/matches?field=nonsense').expect(400);
@@ -102,6 +107,14 @@ describe('matches', () => {
     await refresh();
     expect(calls).toHaveLength(before);
     expect(await db.query("select error from feed_runs where feed = 'remoteok'")).toEqual([{ error: 'remoteok.com answered 503' }]);
+  });
+
+  it('includes on-site jobs from employers’ own pages, however long they have been open', async () => {
+    const agent = await signedIn();
+    const { jobs } = (await agent.get('/api/matches?field=admin')).body;
+    expect(jobs).toEqual([expect.objectContaining({ title: 'Warehouse Officer', company: 'One Acre Fund', source: 'One Acre Fund’s careers page', access: 'open', remote: false, type: 'Full-time' })]);
+    expect((await agent.get('/api/matches?field=finance')).body.jobs).toEqual([]);
+    expect((await agent.get('/api/matches?field=finance&elsewhere=1')).body.jobs[0]).toMatchObject({ location: 'Nairobi', access: 'closed', type: 'Full-time' });
   });
 
   it('saves a job to the board once, and keeps it when the advert goes', async () => {

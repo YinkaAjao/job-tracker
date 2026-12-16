@@ -22,6 +22,10 @@ export interface Job {
 
 export interface Match extends Omit<Job, 'places' | 'skills' | 'choices'> { score: number; have: string[]; missing: string[]; access: Access }
 
+/** Adverts from an employer's own site, where you apply directly. */
+export const careersPage = (company: string) => `${company}’s careers page`;
+const direct = (job: Pick<Job, 'source'>) => job.source.endsWith('careers page');
+
 /** The source of adverts people paste in themselves. */
 export const PASTED = 'Pasted';
 
@@ -105,15 +109,15 @@ export function score(job: Asks, known: Set<string>, level: Level): number {
   return Math.round((got / Math.max(total, ENOUGH_EVIDENCE)) * STRETCH[levelsAbove(job, level)]! * 100);
 }
 
-/** The same job often appears on several boards. Keep the copy that's clearest about who can apply. */
+/** The same job often appears on several boards. Keep the copy that's clearest about who can apply, or else the employer's own. */
 export function dedupe(jobs: Job[], country: string): Job[] {
-  const rank = { open: 0, unstated: 1, closed: 2 };
+  const rank = (job: Job) => ({ open: 0, unstated: 2, closed: 4 })[access(job, country)] + (direct(job) ? 0 : 1);
   const best = new Map<string, Job>();
   for (const job of jobs) {
     const title = job.title.toLowerCase().replace(/\b(?:remote|contract|global|worldwide|full[ -]?time)\b/g, '');
     const key = [job.company.toLowerCase(), title].map((t) => t.replace(/[^\p{L}\p{N}+#]/gu, '')).join('|');
     const other = best.get(key);
-    if (!other || rank[access(job, country)] < rank[access(other, country)]) best.set(key, job);
+    if (!other || rank(job) < rank(other)) best.set(key, job);
   }
   return [...best.values()];
 }

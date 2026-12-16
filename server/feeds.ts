@@ -1,13 +1,17 @@
 import { readField } from '../shared/fields.ts';
-import type { Job, Level } from '../shared/match.ts';
+import { careersPage, type Job, type Level } from '../shared/match.ts';
+import { isRemote } from '../shared/pasted.ts';
 import { readPlaces } from '../shared/places.ts';
 import { isGeneral, readRequirements } from '../shared/skills.ts';
 import type { Kind } from '../shared/types.ts';
 import { plainText, readable, salaryText, summarise } from './advert.ts';
 import type { Db } from './db.ts';
+import { EMPLOYERS } from './employers.ts';
 
 /** What a job board gives us, before we work out skills and level. */
 export interface Raw {
+  /** Only when it differs from the feed's own name. */
+  source?: string;
   sourceId: string; url: string; title: string; company: string; html: string; postedAt: Date; expiresAt?: Date;
   location: string; places: Job['places']; remote: boolean; level?: string; type?: string; categories?: string[]; excerpt?: string; salary?: string;
 }
@@ -91,9 +95,39 @@ async function himalayas(get: Get, where: string): Promise<Raw[]> {
   return out;
 }
 
+/** Employers' own vacancies. One changing or closing its board doesn't affect the others. */
+async function employers(get: Get): Promise<Raw[]> {
+  const out: Raw[] = [], failed: string[] = [];
+  for (const { name, on, board } of EMPLOYERS) {
+    try {
+      if (on === 'greenhouse') {
+        const { jobs } = await get(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true`);
+        for (const j of list(jobs)) {
+          const location = plainText(j.location?.name ?? ''), stated = (j.metadata ?? []).filter((m: any) => /employment|type|length/i.test(m?.name ?? '') && typeof m?.value === 'string').map((m: any) => m.value).join(', ');
+          // "Flexible" means any of the countries they work in.
+          const remote = isRemote(j.title, location) || /\b(?:flexible|anywhere|global)\b/i.test(location);
+          out.push({ source: careersPage(name), sourceId: String(j.id), url: j.absolute_url, title: j.title, company: name, html: j.content ?? '', postedAt: new Date(j.first_published ?? j.updated_at), expiresAt: j.application_deadline ? new Date(j.application_deadline) : undefined, places: readPlaces(location), location, remote, type: stated, categories: (j.departments ?? []).map((d: any) => String(d.name)) });
+        }
+      } else {
+        const { jobs } = await get(`https://api.ashbyhq.com/posting-api/job-board/${board}`);
+        for (const j of list(jobs)) {
+          if (j.isListed === false) continue;
+          const all = [j, ...(j.secondaryLocations ?? [])].flatMap((l: any) => [l.location, l.address?.postalAddress?.addressCountry]).filter((l: unknown): l is string => typeof l === 'string' && l !== '');
+          const names = [...new Set([j.location, ...(j.secondaryLocations ?? []).map((l: any) => l.location)].filter(Boolean))];
+          out.push({ source: careersPage(name), sourceId: j.id, url: j.jobUrl, title: j.title, company: name, html: j.descriptionHtml ?? '', postedAt: new Date(j.publishedAt), places: readPlaces(all.join(', ')), location: names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', '), remote: Boolean(j.isRemote), type: String(j.employmentType ?? '').replace(/(?<=[a-z])(?=[A-Z])/g, '-'), categories: [joined(j.department), joined(j.team)] });
+        }
+      }
+    } catch (e) { failed.push(`${name}: ${(e as Error).message}`); }
+  }
+  if (failed.length) console.warn(`Jobs: skipped ${failed.join('; ')}`);
+  if (failed.length === EMPLOYERS.length) throw new Error('no employer could be read');
+  return out;
+}
+
 interface Feed { source: string; load: (get: Get) => Promise<Raw[]> }
 
 const FEEDS: Record<string, Feed> = {
+  employers: { source: 'Employers', load: employers },
   himalayas: { source: 'Himalayas', load: (get) => himalayas(get, 'worldwide=true') },
   jobicy: {
     source: 'Jobicy',
@@ -139,8 +173,8 @@ export const feedsFor = (code: string) => [countryKey(code), ...Object.keys(FEED
 async function readAll(source: string, raws: Raw[]): Promise<Listing[]> {
   const out = new Map<string, Listing>();
   for (const raw of raws) {
-    const listing = toListing(source, raw);
-    if (listing) out.set(listing.sourceId, listing);
+    const listing = toListing(raw.source ?? source, raw);
+    if (listing) out.set(`${listing.source} ${listing.sourceId}`, listing);
     await new Promise((next) => setImmediate(next));
   }
   return [...out.values()];
@@ -192,8 +226,9 @@ export function createRefresher(db: Db, { get = fetchJson, gap = 700 }: { get?: 
         `insert into feed_runs (feed, ok_at, error) values ($1, case when $2::text is null then now() end, $2)
          on conflict (feed) do update set ok_at = coalesce(excluded.ok_at, feed_runs.ok_at), tried_at = now(), error = excluded.error`, [key, error]);
     }
+    // Employers take their own adverts down, so age alone doesn't mean one is out of date.
     // Adverts saved to someone's board are kept, so they can still read them before an interview.
-    await db.query(`delete from jobs j where (expires_at < now() or (user_id is null and seen_at < now() - interval '7 days') or posted_at < now() - interval '90 days') and not exists (select 1 from applications a where a.job_id = j.id)`);
+    await db.query(`delete from jobs j where (expires_at < now() or (user_id is null and seen_at < now() - interval '7 days') or (posted_at < now() - interval '90 days' and source not like '%careers page')) and not exists (select 1 from applications a where a.job_id = j.id)`);
   }
 
   return () => (queue = queue.then(refresh).catch((e) => console.error('Jobs: refresh failed', e)));

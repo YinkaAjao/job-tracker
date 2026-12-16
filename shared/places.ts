@@ -19,7 +19,11 @@ const ALIASES = new Map<string, string[]>(Object.entries({
   africa: codes('africa'), 'sub-saharan africa': codes('africa'), eu: codes('eu'), 'european union': codes('eu'), europe: codes('eu', 'otherEurope'), eea: codes('eu', 'otherEurope'),
   emea: codes('africa', 'eu', 'otherEurope', 'middleEast'), 'middle east': codes('middleEast'), mena: codes('middleEast'), asia: codes('asia'), apac: codes('asia', 'oceania'), 'asia pacific': codes('asia', 'oceania'), oceania: codes('oceania'),
   'north america': codes('northAmerica'), latam: codes('latam'), 'latin america': codes('latam'), 'south america': codes('latam'), americas: codes('northAmerica', 'latam'),
-  usa: ['US'], us: ['US'], 'u.s.': ['US'], america: ['US'], uk: ['GB'], 'u.k.': ['GB'], england: ['GB'], scotland: ['GB'], 'great britain': ['GB'], uae: ['AE'], turkey: ['TR'], 'czech republic': ['CZ'], korea: ['KR'], 'ivory coast': ['CI'], congo: ['CG'], deutschland: ['DE'],
+  usa: ['US'], us: ['US'], 'u.s.': ['US'], america: ['US'], uk: ['GB'], 'u.k.': ['GB'], england: ['GB'], scotland: ['GB'], 'great britain': ['GB'], uae: ['AE'], turkey: ['TR'], 'czech republic': ['CZ'], korea: ['KR'], 'ivory coast': ['CI'], congo: ['CG'], drc: ['CD'], 'dr congo': ['CD'], deutschland: ['DE'],
+  'east africa': ['RW', 'KE', 'UG', 'TZ', 'BI', 'ET', 'SS', 'SO', 'DJ', 'ER'], 'west africa': codes('africa').filter((c) => 'BJ BF CV CI GM GH GN GW LR ML MR NE NG SN SL TG'.includes(c)),
+  // Adverts for work in these cities often leave out the country.
+  kigali: ['RW'], huye: ['RW'], musanze: ['RW'], rubavu: ['RW'], nairobi: ['KE'], mombasa: ['KE'], kisumu: ['KE'], kampala: ['UG'], 'dar es salaam': ['TZ'], arusha: ['TZ'], bujumbura: ['BI'], 'addis ababa': ['ET'], goma: ['CD'], kinshasa: ['CD'],
+  lagos: ['NG'], abuja: ['NG'], ibadan: ['NG'], accra: ['GH'], kumasi: ['GH'], abidjan: ['CI'], dakar: ['SN'], lusaka: ['ZM'], lilongwe: ['MW'], harare: ['ZW'], johannesburg: ['ZA'], 'cape town': ['ZA'], pretoria: ['ZA'], durban: ['ZA'], cairo: ['EG'], casablanca: ['MA'], rabat: ['MA'], tunis: ['TN'],
 }));
 
 const english = new Intl.DisplayNames(['en'], { type: 'region' });
@@ -34,7 +38,7 @@ export const countryName = (code: string) => COUNTRIES.find((c) => c.code === co
 
 export function readPlaces(raw: string | string[]): Places {
   const found = new Set<string>();
-  for (const part of Array.isArray(raw) ? raw : raw.split(/[,;/|•()]|\s+(?:and|or)\s+|\s+-\s+/)) {
+  for (const part of Array.isArray(raw) ? raw : raw.split(/[,;/|•():]|\s+(?:and|or)\s+|\s+-\s+/)) {
     const name = plain(part).replace(/\b(?:only|remote|residents?|based)\b/g, '').replace(/^[\s:–-]+|[\s:–-]+$/g, '');
     for (const code of ALIASES.get(name) ?? [BY_NAME.get(name)]) if (code) found.add(code);
   }

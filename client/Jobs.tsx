@@ -91,7 +91,7 @@ export function Jobs({ view, onSaved, onError }: Props) {
         ? <div className="empty"><h2>No jobs to show</h2><p>{data.collecting ? 'They’re on their way.' : search || field ? 'Try another search or kind of work.' : 'New jobs are collected every six hours.'}</p></div>
         : <ol className="jobs">{data.jobs.map((job) => <JobRow key={job.id} job={job} home={home} onOpen={() => setOpen(job)} onSave={() => void dismiss(job, 'saved')} onHide={() => void dismiss(job, 'hidden')} />)}</ol>}
       {data.total > data.jobs.length && data.jobs.length > 0 && <p className="more">Showing your best {data.jobs.length} of {data.total}. Search to narrow them down.</p>}
-      <p className="more">Jobs from <a href="https://himalayas.app" target="_blank" rel="noopener">Himalayas</a>, <a href="https://jobicy.com" target="_blank" rel="noopener">Jobicy</a>, <a href="https://remoteok.com" target="_blank" rel="noopener">Remote OK</a> and <a href="https://www.arbeitnow.com" target="_blank" rel="noopener">Arbeitnow</a>.</p>
+      <p className="more">Jobs from <a href="https://himalayas.app" target="_blank" rel="noopener">Himalayas</a>, <a href="https://jobicy.com" target="_blank" rel="noopener">Jobicy</a>, <a href="https://remoteok.com" target="_blank" rel="noopener">Remote OK</a>, <a href="https://www.arbeitnow.com" target="_blank" rel="noopener">Arbeitnow</a> and employers’ own careers pages.</p>
       {pasting && <Paste onClose={() => setPasting(false)} onAdded={(job) => { setPasting(false); setOpen(job); void load(); }} />}
       {open && <Details key={open.id} id={open.id} onClose={() => setOpen(undefined)} onSave={(stage) => void dismiss(open, stage)} />}
     </>
