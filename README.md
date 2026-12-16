@@ -14,10 +14,11 @@
 
 ## Features
 
-- **Ranked jobs** from four job boards, refreshed every six hours and sorted into 16 kinds of work, from finance and marketing to healthcare and software
+- **Ranked jobs** from four job boards and the careers pages of 16 employers hiring in Africa, refreshed every six hours and sorted into 16 kinds of work, from finance and marketing to healthcare and software
 - **Everything in one place:** pay, type, level, location, the full advert and what it says about applying. After you apply, one click adds it to your board
 - **Only jobs you can apply for:** remote jobs that don't accept people in your country are left out unless you ask
-- **Skills gap:** which missing skills come up most, and how many more strong matches each one would give you
+- **Paste any advert** from a noticeboard, LinkedIn or a WhatsApp group: it reads the title, company, closing date and contact, and scores it. Only you can see it
+- **Skills gap:** which missing skills come up most, how many more strong matches each one would give you, and where to learn them
 - **Private CV reading:** PDF and Word files are read in the browser. Only the skill names are sent to the server
 - **Application board** with follow-up reminders and interview rate
 - One-click demo, no account needed
@@ -61,9 +62,9 @@ The first run takes a minute or two to collect jobs. For production, set `DATABA
 
 ## Job sources
 
-[Himalayas](https://himalayas.app), [Jobicy](https://jobicy.com), [Remote OK](https://remoteok.com) and [Arbeitnow](https://www.arbeitnow.com), through their public APIs. Every job links back to its source.
+[Himalayas](https://himalayas.app), [Jobicy](https://jobicy.com), [Remote OK](https://remoteok.com) and [Arbeitnow](https://www.arbeitnow.com), through their public APIs, plus employers' own vacancies through the public Greenhouse and Ashby feeds (listed in [`server/employers.ts`](server/employers.ts)). Every job links back to its source.
 
 ## Next
 
-- Add a job by pasting its description, for local jobs that aren't on these boards
+- NGO and UN jobs from ReliefWeb
 - Email reminders

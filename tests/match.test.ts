@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readField } from '../shared/fields.ts';
+import { learn, LEARNING } from '../shared/learning.ts';
 import { dedupe, rankJobs, score, skillGaps, type Job, type Profile } from '../shared/match.ts';
 import { readPasted } from '../shared/pasted.ts';
 import { access, readPlaces } from '../shared/places.ts';
-import { findSkills, readRequirements, suggestFields, withImplied } from '../shared/skills.ts';
+import { findSkills, readRequirements, SKILL_NAMES, suggestFields, withImplied } from '../shared/skills.ts';
 
 const job = (over: Partial<Job> = {}): Job => ({
   id: '1', source: 'Test', url: 'https://example.com', title: 'Software Engineer', company: 'Fernway', field: 'software', level: 'entry', kind: 'job', places: ['*'], location: 'Anywhere', remote: true,
@@ -107,6 +108,18 @@ describe('skill gaps', () => {
     const jobs = [job({ skills: ['React', 'Docker', 'SQL', 'AWS'] }), job({ skills: ['Docker', 'Kubernetes', 'Terraform', 'AWS'] }), job({ skills: ['React', 'SQL', 'Node.js', 'PostgreSQL'] })];
     expect(skillGaps(jobs, me)[0]).toEqual({ skill: 'AWS', jobs: 2, share: 67, unlocks: 1 });
   });
+});
+
+describe('learning links', () => {
+  it('offers something for every skill, over https', () => {
+    for (const skill of SKILL_NAMES) {
+      const { start, search } = learn(skill);
+      expect(search).toHaveLength(2);
+      for (const { url } of [...start, ...search]) expect(new URL(url).protocol).toBe('https:');
+    }
+    expect(learn('C++').search[0]!.url).toBe('https://www.coursera.org/search?query=C%2B%2B');
+  });
+  it('only lists skills we know', () => { expect(Object.keys(LEARNING.BY_SKILL).filter((s) => !SKILL_NAMES.includes(s))).toEqual([]); });
 });
 
 describe('who can apply', () => {
