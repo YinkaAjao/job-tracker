@@ -2,11 +2,12 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp, handleErrors } from '../server/app.ts';
-import { openDb, type Db } from '../server/db.ts';
+import type { Db } from '../server/db.ts';
+import { testDb } from './db.ts';
 
 let db: Db;
 let app: Express;
-beforeAll(async () => { db = await openDb(); app = createApp(db, { authLimit: 1000 }); app.use(handleErrors); });
+beforeAll(async () => { db = await testDb(); app = createApp(db, { authLimit: 1000 }); app.use(handleErrors); });
 afterAll(() => db.close());
 
 let n = 0;

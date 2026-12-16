@@ -1,0 +1,13 @@
+# Render reads this file to set up the app. The database URL is typed into the dashboard, never committed.
+services:
+  - type: web
+    name: akazifit
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false

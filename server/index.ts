@@ -24,7 +24,7 @@ app.use(handleErrors);
 void refreshJobs();
 setInterval(() => void refreshJobs(), 60 * 60_000).unref();
 
-const server = app.listen(port, () => console.log(`Job tracker: http://localhost:${port}`));
+const server = app.listen(port, () => console.log(`AkaziFit: http://localhost:${port}`));
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => { server.close(); void db.close().finally(() => process.exit(0)); });
 }

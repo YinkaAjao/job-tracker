@@ -78,7 +78,7 @@ function Tracker({ user, onSignedOut }: { user: User; onSignedOut: (message?: st
   return (
     <>
       <header className="top">
-        <h1>Job tracker</h1>
+        <h1>AkaziFit</h1>
         <nav aria-label="Views">
           {(Object.keys(VIEWS) as View[]).map((v) => <button key={v} aria-pressed={view === v} onClick={() => { setError(''); setView(v); }}>{VIEWS[v]}</button>)}
         </nav>

@@ -28,8 +28,9 @@ export function plainText(html: string): string {
   });
   // Others escape the tags, so decode those before removing them.
   const tagged = /&lt;\/?\w/.test(fixed) ? decode(fixed) : fixed;
+  // Postgres text can't hold null characters, and one would reject the whole batch.
   return decode(tagged.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<\/?(?:p|div|li|br|h\d|ul|ol|tr)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, ''))
-    .replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s\n]*/g, '\n').trim();
+    .replace(/\0/g, '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s\n]*/g, '\n').trim();
 }
 
 const SOFTWARE = /\b(?:software|developers?|programmer|devops|sre|site reliability|front-?\s?end|back-?\s?end|full-?\s?stack|web|android|ios|mobile|flutter|react|python|java|javascript|typescript|node|php|golang|data (?:scien\w+|engineer\w*|analyst)|machine learning|ml|ai|llm|platform|cloud|infrastructure|security|qa|test|automation|database|kubernetes|computer vision|engineer(?:ing)? intern)\b/i;
@@ -69,7 +70,7 @@ export function toListing(source: string, raw: Raw): Listing | null {
   const kind: Kind = /\bintern(?:ship)?\b|werkstudent|working student/i.test(title) || /\bintern/i.test(type) ? 'internship' : /contract|freelance/i.test(type) ? 'contract' : 'job';
   return {
     source, sourceId: raw.sourceId, url: raw.url, title: title.slice(0, 160), company: company.slice(0, 120), level: readLevel(title, raw.level, text), kind,
-    places: raw.places, location: raw.location.slice(0, 120), remote: raw.remote, skills, choices, summary: text.replace(/\n/g, ' ').slice(0, 320), postedAt, expiresAt: iso(raw.expiresAt),
+    places: raw.places, location: raw.location.slice(0, 120), remote: raw.remote, skills, choices, postedAt, expiresAt: iso(raw.expiresAt),
   };
 }
 
@@ -145,12 +146,12 @@ export const countryKey = (code: string) => `himalayas:${code}`;
 async function store(db: Db, listings: Listing[]) {
   const unique = [...new Map(listings.map((l) => [l.sourceId, l])).values()];
   await db.query(
-    `insert into jobs (source, source_id, url, title, company, level, kind, places, location, remote, skills, choices, summary, posted_at, expires_at)
-     select "source", "sourceId", "url", "title", "company", "level", "kind", "places", "location", "remote", "skills", "choices", "summary", "postedAt", "expiresAt"
+    `insert into jobs (source, source_id, url, title, company, level, kind, places, location, remote, skills, choices, posted_at, expires_at)
+     select "source", "sourceId", "url", "title", "company", "level", "kind", "places", "location", "remote", "skills", "choices", "postedAt", "expiresAt"
      from jsonb_to_recordset($1::jsonb) as x("source" text, "sourceId" text, "url" text, "title" text, "company" text, "level" text, "kind" text, "places" text[], "location" text,
-       "remote" boolean, "skills" text[], "choices" jsonb, "summary" text, "postedAt" timestamptz, "expiresAt" timestamptz)
+       "remote" boolean, "skills" text[], "choices" jsonb, "postedAt" timestamptz, "expiresAt" timestamptz)
      on conflict (source, source_id) do update set url = excluded.url, title = excluded.title, company = excluded.company, level = excluded.level, kind = excluded.kind, places = excluded.places,
-       location = excluded.location, remote = excluded.remote, skills = excluded.skills, choices = excluded.choices, summary = excluded.summary, expires_at = excluded.expires_at, seen_at = now()`, [JSON.stringify(unique)]);
+       location = excluded.location, remote = excluded.remote, skills = excluded.skills, choices = excluded.choices, expires_at = excluded.expires_at, seen_at = now()`, [JSON.stringify(unique)]);
   return unique.length;
 }
 

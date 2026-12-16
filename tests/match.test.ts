@@ -5,7 +5,7 @@ import { findSkills, readRequirements, withImplied } from '../shared/skills.ts';
 
 const job = (over: Partial<Job> = {}): Job => ({
   id: '1', source: 'Test', url: 'https://example.com', title: 'Software Engineer', company: 'Fernway', level: 'entry', kind: 'job', places: ['*'], location: 'Anywhere', remote: true,
-  skills: ['React', 'Node.js', 'SQL', 'Docker'], choices: [], summary: '', postedAt: '2026-12-01', ...over,
+  skills: ['React', 'Node.js', 'SQL', 'Docker'], choices: [], postedAt: '2026-12-01', ...over,
 });
 const me: Profile = { skills: ['React', 'Node.js', 'PostgreSQL'], country: 'RW', level: 'entry' };
 

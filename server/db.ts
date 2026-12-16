@@ -61,7 +61,6 @@ create table if not exists jobs (
   remote boolean not null,
   skills text[] not null,
   choices jsonb not null default '[]',
-  summary text not null,
   posted_at timestamptz not null,
   expires_at timestamptz,
   seen_at timestamptz not null default now(),
@@ -78,6 +77,7 @@ create table if not exists feed_runs (
   tried_at timestamptz not null default now(),
   error text
 );
+alter table jobs drop column if exists summary;
 alter table applications add column if not exists job_id uuid references jobs(id) on delete set null;
 create unique index if not exists applications_user_job on applications(user_id, job_id);
 `;
@@ -86,7 +86,9 @@ create unique index if not exists applications_user_job on applications(user_id,
 export async function openDb(options: { url?: string; dir?: string } = {}): Promise<Db> {
   if (options.url) {
     const { default: pg } = await import('pg');
-    const pool = new pg.Pool({ connectionString: options.url });
+    const pool = new pg.Pool({ connectionString: options.url, max: 5 });
+    // Hosted databases close idle connections when they go to sleep. The pool replaces them; without this, the app would crash.
+    pool.on('error', (e) => console.warn(`Database: an idle connection closed (${e.message})`));
     await pool.query(SCHEMA);
     return {
       query: async <T>(sql: string, params?: unknown[]) => (await pool.query(sql, params)).rows as T[],

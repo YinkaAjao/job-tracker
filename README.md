@@ -1,6 +1,6 @@
-# Job tracker
+# AkaziFit
 
-Upload your CV and see real, current software jobs ranked by how well they fit, with the skills you're missing. Save the good ones to a board and track them from applied to offer.
+*Akazi* means "work" in Kinyarwanda. Upload your CV and see real, current software jobs ranked by how well they fit, with the skills you're missing. Save the good ones to a board and track them from applied to offer.
 
 ![Jobs ranked by match score, with the skills you have and the ones you're missing](docs/matches.png)
 
@@ -59,6 +59,6 @@ The first run takes a minute or two to collect jobs. For production, set `DATABA
 
 ## Next
 
-- Deploy with a hosted Postgres
+- Put it online (`render.yaml` has the Render settings; the database is on Neon)
 - Add a job by pasting its description, for local jobs that aren't on these boards
 - Email reminders

@@ -12,7 +12,7 @@ export interface Profile { skills: string[]; country: string; level: Level }
 
 export interface Job {
   id: string; source: string; url: string; title: string; company: string; level: Level | null; kind: Kind;
-  places: Places; location: string; remote: boolean; skills: string[]; choices: string[][]; summary: string; postedAt: string;
+  places: Places; location: string; remote: boolean; skills: string[]; choices: string[][]; postedAt: string;
 }
 
 export interface Match extends Omit<Job, 'places' | 'skills' | 'choices'> { score: number; have: string[]; missing: string[]; access: Access }

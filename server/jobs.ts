@@ -17,7 +17,7 @@ const profileBody = z.object({
   level: z.enum(LEVELS),
 });
 
-const JOB = `select id, source, url, title, company, level, kind, places, location, remote, skills, choices, summary, to_char(posted_at at time zone 'utc', 'YYYY-MM-DD') as "postedAt" from jobs`;
+const JOB = `select id, source, url, title, company, level, kind, places, location, remote, skills, choices, to_char(posted_at at time zone 'utc', 'YYYY-MM-DD') as "postedAt" from jobs`;
 
 export function jobRoutes(db: Db, refresh: () => void) {
   const api = Router();

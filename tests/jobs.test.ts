@@ -2,7 +2,8 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, handleErrors } from '../server/app.ts';
-import { openDb, type Db } from '../server/db.ts';
+import type { Db } from '../server/db.ts';
+import { testDb } from './db.ts';
 import { createRefresher, plainText, readLevel, toListing, type Raw } from '../server/feeds.ts';
 
 const now = Math.floor(Date.now() / 1000);
@@ -24,7 +25,7 @@ let db: Db, app: Express, refresh: () => Promise<void>;
 beforeAll(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  db = await openDb();
+  db = await testDb();
   refresh = createRefresher(db, { get: fakeBoards, gap: 0 });
   app = createApp(db, { authLimit: 1000 });
   app.use(handleErrors);
@@ -101,6 +102,7 @@ describe('reading adverts', () => {
   it('turns feed HTML into text', () => {
     expect(plainText('<p>Python &amp; <b>SQL</b></p><ul><li>Git</li></ul>')).toBe('Python & SQL\nGit');
     expect(plainText('&lt;p&gt;Escaped&lt;/p&gt;')).toBe('Escaped');
+    expect(plainText('a\0b')).toBe('ab');
     expect(plainText('worldâ\u0080\u0099s')).toBe('world’s');
   });
   it('works out the level', () => {
