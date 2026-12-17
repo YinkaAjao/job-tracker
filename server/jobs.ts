@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { isDirect } from '../shared/apply.ts';
 import { isStarter, moneyRequest, warnings, yearsAsked } from '../shared/checks.ts';
 import { FIELD_IDS, readField } from '../shared/fields.ts';
-import { dedupe, LEVELS, PASTED, rankJobs, reach, skillGaps, STRONG, variety, withinReach, type HiddenJob, type Job, type JobDetails, type Listed, type Matches, type Profile } from '../shared/match.ts';
+import { dedupe, jobKey, LEVELS, PASTED, rankJobs, reach, skillGaps, STRONG, variety, withinReach, type HiddenJob, type Job, type JobDetails, type Listed, type Matches, type Profile } from '../shared/match.ts';
 import { isRemote } from '../shared/pasted.ts';
 import { COUNTRIES, readPlaces } from '../shared/places.ts';
 import { readRequirements, SKILL_NAMES } from '../shared/skills.ts';
@@ -105,7 +105,10 @@ export function jobRoutes(db: Db, refresh: () => void, get: Get) {
          else j.user_id = $1 and ($5::text is null or j.field = $5) end
        and not exists (select 1 from hidden_jobs h where h.job_id = j.id and h.user_id = $1)
        and not exists (select 1 from applications a where a.job_id = j.id and a.user_id = $1)`, [owner(res), fields, elsewhere === '1', profile.country, field && field !== 'all' ? field : null]);
-    const unique = [...all.filter((j) => j.source === PASTED), ...dedupe(all.filter((j) => j.source !== PASTED), profile.country)];
+    // Hiding or saving a job covers its copies on other sites too.
+    const done = new Set((await db.query<{ company: string; title: string }>(
+      'select company, title from jobs where id in (select job_id from hidden_jobs where user_id = $1 union select job_id from applications where user_id = $1)', [owner(res)])).map(jobKey));
+    const unique = [...all.filter((j) => j.source === PASTED), ...dedupe(all.filter((j) => j.source !== PASTED && !done.has(jobKey(j))), profile.country)];
     const possible = unique.filter((job) => reach(job, profile.country) !== 'closed');
     const since = posted ? new Date(Date.now() - Number(posted) * 86_400_000).toISOString().slice(0, 10) : '';
     const ranked = rankJobs(elsewhere ? unique : possible, profile).filter((job) => (!where || job.remote === (where === 'remote')) && (!paid || job.paid) && (!starter || isStarter(job)) && (!direct || isDirect(job)) && job.postedAt >= since)

@@ -11,7 +11,7 @@ const STEPS = {
   jobs: [
     { at: 'score', title: 'See how well you fit', text: 'This is how much of the advert you match. Yellow means a strong match. Press a job to open it.' },
     { at: 'apply', title: 'Follow the steps to apply', text: 'You apply on the employer’s site or a job board, not here. These steps tell you what to expect when you get there.' },
-    { at: 'filters', title: 'Narrow the list', text: 'Show only new jobs, ones for beginners, or ones on the employer’s own site. Jobs you hide can be brought back here.' },
+    { at: 'filters', title: 'Narrow the list', text: 'Show only new jobs, ones for beginners, or ones on the employer’s own site. To bring back a job you hid, use the link under the job count.' },
     { at: 'company', title: 'Add companies you like', text: 'Type a name and we’ll look for its own job page. If we find it, its jobs join the list.' },
     { at: 'paste', title: 'Found a job somewhere else?', text: 'Paste any advert, even from WhatsApp, to see how well you fit and check for warning signs.' },
   ],

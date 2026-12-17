@@ -125,14 +125,18 @@ export function score(job: Asks, known: Set<string>, level: Level): number {
   return Math.round((got / Math.max(total, ENOUGH_EVIDENCE)) * STRETCH[levelsAbove(job, level)]! * 100);
 }
 
+/** The same for every copy of a job, whichever site it came from. */
+export function jobKey({ company, title }: { company: string; title: string }): string {
+  const short = title.toLowerCase().replace(/\b(?:remote|contract|global|worldwide|full[ -]?time)\b/g, '');
+  return [company.toLowerCase(), short].map((t) => t.replace(/[^\p{L}\p{N}+#]/gu, '')).join('|');
+}
+
 /** The same job often appears on several boards. Keep the copy that's clearest about who can apply, or else the employer's own. */
 export function dedupe(jobs: Job[], country: string): Job[] {
   const rank = (job: Job) => ({ open: 0, unstated: 2, closed: 4 })[access(job, country)] + (isDirect(job) ? 0 : 1);
   const best = new Map<string, Job>();
   for (const job of jobs) {
-    const title = job.title.toLowerCase().replace(/\b(?:remote|contract|global|worldwide|full[ -]?time)\b/g, '');
-    const key = [job.company.toLowerCase(), title].map((t) => t.replace(/[^\p{L}\p{N}+#]/gu, '')).join('|');
-    const other = best.get(key);
+    const key = jobKey(job), other = best.get(key);
     if (!other || rank(job) < rank(other)) best.set(key, job);
   }
   return [...best.values()];

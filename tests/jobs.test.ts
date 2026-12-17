@@ -183,6 +183,18 @@ describe('matches', () => {
     await db.query("update jobs set posted_at = now() - interval '200 days' where id = $1", [id]);
   });
 
+  it('hides and saves every copy of a job', async () => {
+    const copy = async (id: string) => db.query("insert into jobs (source, source_id, url, title, company, field, summary, level, kind, places, location, remote, skills, posted_at) select 'Jobicy', $2, url, title || ' (Remote)', company, field, summary, level, kind, places, location, remote, skills, posted_at from jobs where id = $1", [id, `copy-${id}`]);
+    const me = await signedIn(), list = async () => (await me.get('/api/matches')).body.jobs as { id: string; title: string }[];
+    const [first, second] = await list();
+    await copy(first!.id); await copy(second!.id);
+    const before = await list();
+    await me.post(`/api/jobs/${before[0]!.id}/hide`).expect(204);
+    expect(await list()).toHaveLength(before.length - 1);
+    await me.post(`/api/jobs/${before[1]!.id}/save`).send({ stage: 'saved', appliedOn: null }).expect(204);
+    expect(await list()).toHaveLength(before.length - 2);
+    await db.query("delete from jobs where source_id like 'copy-%' and not exists (select 1 from applications a where a.job_id = jobs.id)");
+  });
   it('hides a job for one person only, and can undo it', async () => {
     const [me, other] = [await signedIn(), await signedIn()];
     const { jobs, total } = (await me.get('/api/matches')).body;

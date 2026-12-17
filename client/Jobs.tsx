@@ -130,7 +130,6 @@ export function Jobs({ view, onSaved, onError, onPage }: Props) {
           <label className="check" htmlFor="paid"><input id="paid" type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />Shows the pay</label>
           <label className="check" htmlFor="direct"><input id="direct" type="checkbox" checked={direct} onChange={(e) => setDirect(e.target.checked)} />Apply on the employer’s own site</label>
           <label className="check" htmlFor="elsewhere"><input id="elsewhere" type="checkbox" checked={elsewhere} onChange={(e) => setElsewhere(e.target.checked)} />Include jobs that don’t accept people in {home}</label>
-          {data.hidden > 0 && <button className="link" onClick={() => setShowHidden(true)}>{data.hidden} hidden {data.hidden === 1 ? 'job' : 'jobs'}</button>}
         </div>)}
       {collecting}
       <div className={isWide && !viewer ? 'split closed' : 'split'}>
@@ -139,6 +138,7 @@ export function Jobs({ view, onSaved, onError, onPage }: Props) {
             <div>
               <h2 id="list-title">{data.strong > 0 ? `${data.strong} strong ${data.strong === 1 ? 'match' : 'matches'}` : 'No strong matches yet'}</h2>
               <p>{data.total} {data.total === 1 ? 'job' : 'jobs'} {elsewhere ? 'worldwide' : `open to ${home}`}</p>
+              {data.hidden > 0 && <button className="link" onClick={() => setShowHidden(true)}>{data.hidden} hidden {data.hidden === 1 ? 'job' : 'jobs'}</button>}
             </div>
             <div className="links"><button className="link" onClick={() => setEditing(true)}>Change skills or CV</button><button className="link" data-guide="company" onClick={() => setAdding('')}>Add a company</button></div>
           </div>
