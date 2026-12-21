@@ -43,7 +43,7 @@ export function Auth({ initialError, google, onUser }: { initialError: string; g
           </div>
           <button className="primary" disabled={busy}>{mode === 'login' ? 'Sign in' : 'Create account'}</button>
           <p>{mode === 'login' ? 'New here?' : 'Already have an account?'} <button type="button" className="link" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button></p>
-          <small>Your CV is read on your device and never uploaded.</small>
+          <small>Your CV is read on your device and never uploaded. <a href="/privacy.html">Privacy</a></small>
         </form>
       </section>
     </div>
